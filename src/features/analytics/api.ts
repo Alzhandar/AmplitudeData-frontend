@@ -1,5 +1,12 @@
-import { apiClient, buildApiUrl } from "@/features/common/api-client";
-import { DailyActivityItem, MobileRegistrationsStats, PresenceStats } from "./types";
+import { apiClient } from "@/features/common/api-client";
+import {
+  AppMetricsGroupBy,
+  AppMetricsRegistrations,
+  AppMetricsTickets,
+  DailyActivityItem,
+  MobileRegistrationsStats,
+  PresenceStats,
+} from "./types";
 
 export type VisitSearchByPhonesRequest = {
   start_date: string;
@@ -41,4 +48,19 @@ export const analyticsApi = {
     );
   },
 
+  getAppMetricsRegistrations(groupBy: AppMetricsGroupBy, refresh = false, signal?: AbortSignal): Promise<AppMetricsRegistrations> {
+    return apiClient.get<AppMetricsRegistrations>(
+      "/amplitude/app-metrics/registrations/",
+      { group_by: groupBy, ...(refresh ? { refresh: 1 } : {}) },
+      signal,
+    );
+  },
+
+  getAppMetricsTickets(groupBy: AppMetricsGroupBy, refresh = false, signal?: AbortSignal): Promise<AppMetricsTickets> {
+    return apiClient.get<AppMetricsTickets>(
+      "/amplitude/app-metrics/tickets/",
+      { group_by: groupBy, ...(refresh ? { refresh: 1 } : {}) },
+      signal,
+    );
+  },
 };

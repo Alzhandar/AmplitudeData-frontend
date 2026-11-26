@@ -24,7 +24,8 @@ export async function POST(request: NextRequest) {
 
     // Extract token, set as httpOnly cookie — never expose it to client JS
     const token = typeof data.token === "string" ? data.token : null;
-    const { token: _omit, ...clientData } = data;
+    const clientData = { ...data };
+    delete clientData.token;
 
     const response = NextResponse.json(clientData, { status: 200 });
 

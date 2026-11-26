@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
 
 import { PortalPage } from "@/features/auth/permissions";
 
@@ -38,11 +39,12 @@ const NAV_GROUPS: { id: string; label?: string; items: NavItem[] }[] = [
         href: "/",
         label: "Аналитика",
         shortLabel: "Аналитика",
-        // eslint-disable-next-line @next/next/no-img-element
         icon: (active) => (
-          <img
+          <Image
             src="/icon-analytics.svg"
             alt=""
+            width={20}
+            height={20}
             className={`h-5 w-5 object-contain transition-all ${active ? "" : "grayscale opacity-50 group-hover:opacity-75 group-hover:grayscale-0"}`}
           />
         ),
@@ -83,11 +85,12 @@ const NAV_GROUPS: { id: string; label?: string; items: NavItem[] }[] = [
         href: "/bonus-transactions",
         label: "Начисление бонусов",
         shortLabel: "Бонусы",
-        // eslint-disable-next-line @next/next/no-img-element
         icon: (active) => (
-          <img
+          <Image
             src="/icon-cashback.svg"
             alt=""
+            width={20}
+            height={20}
             className={`h-5 w-5 object-contain transition-all ${active ? "" : "grayscale opacity-50 group-hover:opacity-75 group-hover:grayscale-0"}`}
           />
         ),
@@ -97,11 +100,12 @@ const NAV_GROUPS: { id: string; label?: string; items: NavItem[] }[] = [
         href: "/coupon-dispatch",
         label: "Отправка купонов",
         shortLabel: "Купоны",
-        // eslint-disable-next-line @next/next/no-img-element
         icon: (active) => (
-          <img
+          <Image
             src="/icon-coupon.svg"
             alt=""
+            width={20}
+            height={20}
             className={`h-5 w-5 object-contain transition-all ${active ? "" : "grayscale opacity-50 group-hover:opacity-75 group-hover:grayscale-0"}`}
           />
         ),
@@ -111,11 +115,12 @@ const NAV_GROUPS: { id: string; label?: string; items: NavItem[] }[] = [
         href: "/push-dispatch",
         label: "Отправка пушей",
         shortLabel: "Пуши",
-        // eslint-disable-next-line @next/next/no-img-element
         icon: (active) => (
-          <img
+          <Image
             src="/icon-notification.svg"
             alt=""
+            width={20}
+            height={20}
             className={`h-5 w-5 object-contain transition-all ${active ? "" : "grayscale opacity-50 group-hover:opacity-75 group-hover:grayscale-0"}`}
           />
         ),
@@ -146,25 +151,36 @@ const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 
 export function AppShell({ title, subtitle, fullName, positionName, allowedPages, onLogout, children }: AppShellProps) {
   const pathname = usePathname();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const visibleGroups = NAV_GROUPS.map((group) => ({
     ...group,
     items: group.items.filter((item) => allowedPages.includes(item.page)),
   })).filter((group) => group.items.length > 0);
 
-  // Show all allowed items in mobile nav (up to 6)
+  // Keep the mobile bar scannable; secondary destinations live under “Ещё”.
   const visibleNavItems = ALL_NAV_ITEMS.filter((item) => allowedPages.includes(item.page));
+  const hasMobileOverflow = visibleNavItems.length > 5;
+  const primaryMobileItems = hasMobileOverflow ? visibleNavItems.slice(0, 4) : visibleNavItems;
+  const secondaryMobileItems = hasMobileOverflow ? visibleNavItems.slice(4) : [];
+  const secondaryActive = secondaryMobileItems.some((item) => item.href === "/" ? pathname === "/" : pathname.startsWith(item.href));
 
   return (
-    <div className="min-h-screen bg-gray-50 text-slate-900">
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <a
+        href="#main-content"
+        className="fixed left-4 top-3 z-[100] -translate-y-20 rounded-lg bg-slate-950 px-4 py-2 text-sm font-semibold text-white transition focus:translate-y-0"
+      >
+        Перейти к содержимому
+      </a>
       <div className="flex min-h-screen w-full">
         {/* ── Desktop Sidebar ─────────────────────────────────────────── */}
         <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
           <div className="flex h-16 items-center border-b border-slate-100 px-5">
-            <Image src="/logo-new.svg" alt="Avatariya" width={120} height={32} priority />
+            <Image src="/logo-avametric.svg" alt="Avametric" width={154} height={32} priority />
           </div>
 
-          <nav className="flex-1 overflow-y-auto px-3 py-4">
+          <nav aria-label="Основная навигация" className="flex-1 overflow-y-auto px-3 py-4">
             {visibleGroups.map((group, gi) => (
               // Use group.id (stable) not gi (array index) to avoid React reconciliation bugs
               <div key={group.id} className={gi > 0 ? "mt-3 border-t border-slate-100 pt-3" : ""}>
@@ -180,6 +196,7 @@ export function AppShell({ title, subtitle, fullName, positionName, allowedPages
                       <Link
                         key={item.href}
                         href={item.href}
+                        aria-current={active ? "page" : undefined}
                         className={`group flex items-center gap-3 rounded-md px-3 py-2.5 text-sm transition-colors ${
                           active
                             ? "bg-indigo-50 font-medium text-indigo-700"
@@ -213,7 +230,7 @@ export function AppShell({ title, subtitle, fullName, positionName, allowedPages
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Mobile top bar */}
           <header className="flex h-14 items-center justify-between border-b border-slate-200 bg-white px-4 lg:hidden">
-            <Image src="/logo-new.svg" alt="Avatariya" width={100} height={26} priority />
+            <Image src="/logo-avametric.svg" alt="Avametric" width={132} height={28} priority />
             <div className="flex items-center gap-2">
               <p className="max-w-[140px] truncate text-sm font-medium text-slate-700">{fullName || "Сотрудник"}</p>
               <button
@@ -245,9 +262,42 @@ export function AppShell({ title, subtitle, fullName, positionName, allowedPages
             <h1 className="text-base font-semibold text-slate-900">{title}</h1>
           </div>
 
-          <main className="flex-1 px-4 pb-24 pt-4 sm:px-6 sm:pt-6 lg:pb-8 lg:px-8">{children}</main>
+          <main id="main-content" tabIndex={-1} className="flex-1 px-4 pb-24 pt-4 outline-none sm:px-6 sm:pt-6 lg:pb-10 lg:px-8">{children}</main>
         </div>
       </div>
+
+      {mobileMenuOpen ? (
+        <>
+          <button
+            type="button"
+            aria-label="Закрыть дополнительное меню"
+            onClick={() => setMobileMenuOpen(false)}
+            className="fixed inset-0 z-40 bg-slate-950/30 lg:hidden"
+          />
+          <div className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-3 right-3 z-[60] overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl lg:hidden">
+            <p className="px-3 pb-2 pt-1 text-xs font-semibold uppercase tracking-wider text-slate-500">Другие разделы</p>
+            <div className="grid gap-1">
+              {secondaryMobileItems.map((item) => {
+                const active = item.href === "/" ? pathname === item.href : pathname.startsWith(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMobileMenuOpen(false)}
+                    aria-current={active ? "page" : undefined}
+                    className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition ${
+                      active ? "bg-indigo-50 text-indigo-700" : "text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-50">{item.icon(active)}</span>
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        </>
+      ) : null}
 
       {/* ── Mobile bottom navigation bar ─────────────────────────────── */}
       <nav
@@ -255,14 +305,15 @@ export function AppShell({ title, subtitle, fullName, positionName, allowedPages
         className="fixed bottom-0 left-0 right-0 z-50 flex border-t border-slate-200 bg-white pb-safe lg:hidden"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
-        {visibleNavItems.map((item) => {
+        {primaryMobileItems.map((item) => {
           const active = item.href === "/" ? pathname === item.href : pathname.startsWith(item.href);
           return (
             <Link
               key={item.href}
               href={item.href}
               aria-label={item.label}
-              className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] font-medium transition-colors ${
+              aria-current={active ? "page" : undefined}
+              className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 py-2 text-xs font-medium transition-colors ${
                 active ? "text-indigo-600" : "text-slate-400 hover:text-slate-600"
               }`}
             >
@@ -273,6 +324,26 @@ export function AppShell({ title, subtitle, fullName, positionName, allowedPages
             </Link>
           );
         })}
+        {hasMobileOverflow ? (
+          <button
+            type="button"
+            aria-expanded={mobileMenuOpen}
+            aria-label="Открыть другие разделы"
+            onClick={() => setMobileMenuOpen((value) => !value)}
+            className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 py-2 text-xs font-medium transition-colors ${
+              secondaryActive || mobileMenuOpen ? "text-indigo-600" : "text-slate-500 hover:text-slate-700"
+            }`}
+          >
+            <span className={`flex h-6 w-6 items-center justify-center rounded-md transition-colors ${secondaryActive || mobileMenuOpen ? "bg-indigo-50" : ""}`}>
+              <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+                <circle cx="5" cy="12" r="1.7" />
+                <circle cx="12" cy="12" r="1.7" />
+                <circle cx="19" cy="12" r="1.7" />
+              </svg>
+            </span>
+            <span className="leading-tight">Ещё</span>
+          </button>
+        ) : null}
       </nav>
     </div>
   );

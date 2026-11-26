@@ -23,7 +23,8 @@ export async function POST(request: NextRequest) {
     }
 
     const token = typeof data.token === "string" ? data.token : null;
-    const { token: _omit, ...clientData } = data;
+    const clientData = { ...data };
+    delete clientData.token;
 
     const response = NextResponse.json(clientData, { status: 200 });
 

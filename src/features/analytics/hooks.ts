@@ -1,7 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { analyticsApi } from "./api";
-import { DailyActivityItem, MobileRegistrationsStats, PresenceStats } from "./types";
+import {
+  AppMetricsGroupBy,
+  AppMetricsRegistrations,
+  AppMetricsTickets,
+  DailyActivityItem,
+  MobileRegistrationsStats,
+  PresenceStats,
+} from "./types";
 
 export type DashboardState = {
   activity: DailyActivityItem[];
@@ -14,13 +21,14 @@ export type DashboardState = {
 const initialState: DashboardState = {
   activity: [],
   stats: null,
-  loading: false,
+  loading: true,
   error: null,
   lastUpdatedAt: null,
 };
 
 export function useAnalyticsDashboard(startDate: string, endDate: string, windowHours: number, enabled: boolean = true) {
   const [state, setState] = useState<DashboardState>(initialState);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (!enabled) {
@@ -30,11 +38,20 @@ export function useAnalyticsDashboard(startDate: string, endDate: string, window
     const controller = new AbortController();
 
     const load = async () => {
-      setState((prev) => ({ ...prev, loading: true, error: null }));
+      // Old values must not look like they belong to the newly selected query.
+      setState({
+        activity: [],
+        stats: null,
+        loading: true,
+        error: null,
+        lastUpdatedAt: null,
+      });
 
       try {
         const [activity, stats] = await Promise.all([
-          analyticsApi.getDailyActivity(startDate, controller.signal),
+          // The activity endpoint is daily. Show the latest day from the selected range
+          // and label this scope explicitly in the table.
+          analyticsApi.getDailyActivity(endDate, controller.signal),
           analyticsApi.getPresenceStats(startDate, endDate, windowHours, controller.signal),
         ]);
 
@@ -52,11 +69,13 @@ export function useAnalyticsDashboard(startDate: string, endDate: string, window
 
         const message = error instanceof Error ? error.message : "Не удалось загрузить данные";
 
-        setState((prev) => ({
-          ...prev,
+        setState({
+          activity: [],
+          stats: null,
           loading: false,
           error: message,
-        }));
+          lastUpdatedAt: null,
+        });
       }
     };
 
@@ -65,9 +84,9 @@ export function useAnalyticsDashboard(startDate: string, endDate: string, window
     return () => {
       controller.abort();
     };
-  }, [startDate, endDate, windowHours, enabled]);
+  }, [startDate, endDate, windowHours, enabled, reloadKey]);
 
-  return state;
+  return { ...state, reload: () => setReloadKey((value) => value + 1) };
 }
 
 type RegistrationsState = {
@@ -78,7 +97,7 @@ type RegistrationsState = {
 
 const initialRegistrationsState: RegistrationsState = {
   data: null,
-  loading: false,
+  loading: true,
   error: null,
 };
 
@@ -97,7 +116,7 @@ export function useMobileRegistrationsStats(
     const controller = new AbortController();
 
     const load = async () => {
-      setState((prev) => ({ ...prev, loading: true, error: null }));
+      setState({ data: null, loading: true, error: null });
 
       try {
         const data = await analyticsApi.getMobileRegistrationsStats(
@@ -111,7 +130,7 @@ export function useMobileRegistrationsStats(
           return;
         }
         const message = error instanceof Error ? error.message : "Не удалось загрузить данные";
-        setState((prev) => ({ ...prev, loading: false, error: message }));
+        setState({ data: null, loading: false, error: message });
       }
     };
 
@@ -123,4 +142,72 @@ export function useMobileRegistrationsStats(
   }, [startDate, endDate, enabled]);
 
   return state;
+}
+
+type AppMetricsState<T> = {
+  data: T | null;
+  loading: boolean;
+  error: string | null;
+};
+
+function useAppMetricsResource<T>(
+  fetcher: (groupBy: AppMetricsGroupBy, refresh: boolean, signal: AbortSignal) => Promise<T>,
+  groupBy: AppMetricsGroupBy,
+  enabled: boolean,
+) {
+  const [state, setState] = useState<AppMetricsState<T>>({ data: null, loading: false, error: null });
+  const [reloadKey, setReloadKey] = useState(0);
+  const forceRefreshRef = useRef(false);
+
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    const load = async () => {
+      const forceRefresh = forceRefreshRef.current;
+      forceRefreshRef.current = false;
+      setState({ data: null, loading: true, error: null });
+      try {
+        const data = await fetcher(groupBy, forceRefresh, controller.signal);
+        setState({ data, loading: false, error: null });
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return;
+        }
+        const message = error instanceof Error ? error.message : "Не удалось загрузить данные";
+        setState({ data: null, loading: false, error: message });
+      }
+    };
+
+    void load();
+
+    return () => {
+      controller.abort();
+    };
+  }, [fetcher, groupBy, enabled, reloadKey]);
+
+  return {
+    ...state,
+    reload: () => {
+      forceRefreshRef.current = true;
+      setReloadKey((key) => key + 1);
+    },
+  };
+}
+
+const fetchRegistrations = (groupBy: AppMetricsGroupBy, refresh: boolean, signal: AbortSignal): Promise<AppMetricsRegistrations> =>
+  analyticsApi.getAppMetricsRegistrations(groupBy, refresh, signal);
+
+const fetchTickets = (groupBy: AppMetricsGroupBy, refresh: boolean, signal: AbortSignal): Promise<AppMetricsTickets> =>
+  analyticsApi.getAppMetricsTickets(groupBy, refresh, signal);
+
+export function useAppMetricsRegistrations(groupBy: AppMetricsGroupBy, enabled: boolean) {
+  return useAppMetricsResource(fetchRegistrations, groupBy, enabled);
+}
+
+export function useAppMetricsTickets(groupBy: AppMetricsGroupBy, enabled: boolean) {
+  return useAppMetricsResource(fetchTickets, groupBy, enabled);
 }

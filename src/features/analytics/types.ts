@@ -34,3 +34,49 @@ export type MobileRegistrationsStats = {
   source: string;
   cached: boolean;
 };
+
+export type AppMetricsGroupBy = "week" | "month";
+
+export type AppMetricsRegistrationCell = {
+  registrations: number;
+  excluded: number;
+  excluded_devices: number;
+  valid: number;
+  returned: number;
+};
+
+export type AppMetricsRegistrationRow = {
+  period_start: string;
+  period_end: string;
+  in_progress: boolean;
+  kz: AppMetricsRegistrationCell;
+  uz: AppMetricsRegistrationCell;
+};
+
+export type AppMetricsRegistrations = {
+  group_by: AppMetricsGroupBy;
+  rows: AppMetricsRegistrationRow[];
+  registrations_synced_at: string | null;
+  activity_through: string | null;
+};
+
+export type AppMetricsTicketCell = {
+  buyers: number;
+  tickets: number;
+  money: number;
+};
+
+export type AppMetricsTicketRow = {
+  period_start: string;
+  period_end: string;
+  in_progress: boolean;
+  kz: AppMetricsTicketCell;
+  uz: AppMetricsTicketCell;
+};
+
+export type AppMetricsTickets = {
+  group_by: AppMetricsGroupBy;
+  rows: AppMetricsTicketRow[];
+  currencies: { kz: string; uz: string };
+  generated_at: string;
+};

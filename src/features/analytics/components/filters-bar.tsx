@@ -1,42 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+"use client";
+
+import { FormEvent, useMemo, useState } from "react";
+
+import { Button } from "@/features/common/components/ui/Button";
 import { getTodayIsoDate } from "@/features/common/utils/date";
-
-const RU_MONTHS = [
-  "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
-  "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь",
-];
-const RU_MONTHS_SHORT = [
-  "янв", "фев", "мар", "апр", "май", "июн",
-  "июл", "авг", "сен", "окт", "ноя", "дек",
-];
-const RU_DAYS_SHORT = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
-
-function buildCalendarDays(year: number, month: number): (number | null)[] {
-  const firstDay = new Date(year, month, 1).getDay();
-  const offset = (firstDay + 6) % 7;
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const cells: (number | null)[] = Array(offset).fill(null);
-  for (let d = 1; d <= daysInMonth; d++) cells.push(d);
-  while (cells.length % 7 !== 0) cells.push(null);
-  return cells;
-}
-
-function formatRangeLabel(startDate: string, endDate: string): string {
-  const s = new Date(startDate + "T00:00:00");
-  const e = new Date(endDate + "T00:00:00");
-  if (Number.isNaN(s.getTime())) return "Выберите диапазон";
-  const sd = s.getDate();
-  const sm = RU_MONTHS_SHORT[s.getMonth()];
-  if (startDate === endDate) {
-    return `${sd} ${sm} ${s.getFullYear()}`;
-  }
-  const ed = e.getDate();
-  const em = RU_MONTHS_SHORT[e.getMonth()];
-  if (s.getFullYear() === e.getFullYear()) {
-    return `${sd} ${sm} – ${ed} ${em} ${e.getFullYear()}`;
-  }
-  return `${sd} ${sm} ${s.getFullYear()} – ${ed} ${em} ${e.getFullYear()}`;
-}
 
 type FiltersBarProps = {
   startDate: string;
@@ -45,8 +12,41 @@ type FiltersBarProps = {
   windowHours: 6 | 24;
   onWindowHoursChange: (value: 6 | 24) => void;
   loading: boolean;
+  error: string | null;
   lastUpdatedAt: string | null;
+  onRefresh: () => void;
 };
+
+const QUICK_RANGES = [
+  { label: "Сегодня", days: 1 },
+  { label: "7 дней", days: 7 },
+  { label: "30 дней", days: 30 },
+] as const;
+
+function toLocalIsoDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function getQuickRange(days: number): { start: string; end: string } {
+  const today = new Date();
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1));
+  return { start: toLocalIsoDate(start), end: toLocalIsoDate(today) };
+}
+
+function formatUpdatedAt(value: string | null): string | null {
+  if (!value) return null;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return new Intl.DateTimeFormat("ru-RU", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(parsed);
+}
 
 export function FiltersBar({
   startDate,
@@ -55,243 +55,140 @@ export function FiltersBar({
   windowHours,
   onWindowHoursChange,
   loading,
+  error,
   lastUpdatedAt,
+  onRefresh,
 }: FiltersBarProps) {
-  const [calOpen, setCalOpen] = useState(false);
-  const [picking, setPicking] = useState<"start" | "end">("start");
-  const [hoverDate, setHoverDate] = useState<string | null>(null);
-  const calRef = useRef<HTMLDivElement>(null);
+  const [draftStart, setDraftStart] = useState(startDate);
+  const [draftEnd, setDraftEnd] = useState(endDate);
+  const today = getTodayIsoDate();
+  const validationError = draftStart > draftEnd ? "Дата начала не может быть позже даты окончания" : null;
+  const dirty = draftStart !== startDate || draftEnd !== endDate;
+  const updatedAt = useMemo(() => formatUpdatedAt(lastUpdatedAt), [lastUpdatedAt]);
 
-  const anchorDate = startDate || getTodayIsoDate();
-  const [viewYear, setViewYear] = useState(() => new Date(anchorDate + "T00:00:00").getFullYear());
-  const [viewMonth, setViewMonth] = useState(() => new Date(anchorDate + "T00:00:00").getMonth());
-
-  useEffect(() => {
-    if (calOpen) {
-      setPicking("start");
-      setHoverDate(null);
-      const d = new Date(startDate + "T00:00:00");
-      if (!Number.isNaN(d.getTime())) {
-        setViewYear(d.getFullYear());
-        setViewMonth(d.getMonth());
-      }
-    }
-  }, [calOpen, startDate]);
-
-  useEffect(() => {
-    function handleClick(e: MouseEvent) {
-      if (calRef.current && !calRef.current.contains(e.target as Node)) {
-        setCalOpen(false);
-      }
-    }
-    if (calOpen) document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, [calOpen]);
-
-  const lastUpdatedTime = useMemo(() => {
-    if (!lastUpdatedAt) return null;
-    const parsed = new Date(lastUpdatedAt);
-    if (Number.isNaN(parsed.getTime())) return null;
-    return new Intl.DateTimeFormat("ru-RU", {
-      day: "2-digit",
-      month: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(parsed);
-  }, [lastUpdatedAt]);
-
-  const cells = buildCalendarDays(viewYear, viewMonth);
-  const todayStr = getTodayIsoDate();
-
-  const effectiveEnd = picking === "end" && hoverDate ? hoverDate : endDate;
-  const rangeStart = startDate <= effectiveEnd ? startDate : effectiveEnd;
-  const rangeEnd = startDate <= effectiveEnd ? effectiveEnd : startDate;
-
-  function cellDateStr(day: number) {
-    const m = String(viewMonth + 1).padStart(2, "0");
-    const d = String(day).padStart(2, "0");
-    return `${viewYear}-${m}-${d}`;
+  function applyRange(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (validationError || !draftStart || !draftEnd) return;
+    onRangeChange(draftStart, draftEnd);
   }
 
-  function selectDay(day: number) {
-    const clicked = cellDateStr(day);
-    if (picking === "start") {
-      onRangeChange(clicked, clicked);
-      setPicking("end");
-    } else {
-      const [s, e] = clicked >= startDate ? [startDate, clicked] : [clicked, startDate];
-      onRangeChange(s, e);
-      setCalOpen(false);
-      setPicking("start");
-      setHoverDate(null);
-    }
+  function applyQuickRange(days: number) {
+    const next = getQuickRange(days);
+    setDraftStart(next.start);
+    setDraftEnd(next.end);
+    onRangeChange(next.start, next.end);
   }
-
-  function prevMonth() {
-    if (viewMonth === 0) { setViewMonth(11); setViewYear((y) => y - 1); }
-    else setViewMonth((m) => m - 1);
-  }
-  function nextMonth() {
-    if (viewMonth === 11) { setViewMonth(0); setViewYear((y) => y + 1); }
-    else setViewMonth((m) => m + 1);
-  }
-
-  const rangeLabel = formatRangeLabel(startDate, endDate);
 
   return (
-    <section className="flex flex-wrap items-center gap-3">
-      {/* Range calendar picker */}
-      <div ref={calRef} className="relative">
-        <button
-          type="button"
-          onClick={() => setCalOpen((o) => !o)}
-          className="flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 shadow-sm transition hover:border-indigo-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
-        >
-          <svg className="h-4 w-4 shrink-0 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-          </svg>
-          <span className="whitespace-nowrap text-sm font-medium text-slate-800">{rangeLabel}</span>
-        </button>
+    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <form onSubmit={applyRange} className="space-y-4">
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+          <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:flex lg:items-end">
+            <label className="block min-w-0">
+              <span className="mb-1.5 block text-sm font-medium text-slate-700">Начало периода</span>
+              <input
+                type="date"
+                value={draftStart}
+                max={draftEnd || today}
+                onChange={(event) => setDraftStart(event.target.value)}
+                className="h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none transition hover:border-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 lg:w-44"
+              />
+            </label>
 
-        {calOpen && (
-          <div className="absolute left-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] select-none rounded-2xl border border-slate-200 bg-white p-4 shadow-xl">
-            {/* Phase hint */}
-            <p className="mb-2 text-center text-xs font-medium text-indigo-600">
-              {picking === "start" ? "Выберите начало" : "Выберите конец"}
-            </p>
+            <label className="block min-w-0">
+              <span className="mb-1.5 block text-sm font-medium text-slate-700">Конец периода</span>
+              <input
+                type="date"
+                value={draftEnd}
+                min={draftStart}
+                max={today}
+                onChange={(event) => setDraftEnd(event.target.value)}
+                className="h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none transition hover:border-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 lg:w-44"
+              />
+            </label>
 
-            {/* Month nav */}
-            <div className="mb-3 flex items-center justify-between">
-              <button type="button" onClick={prevMonth} className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100">
-                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                </svg>
-              </button>
-              <span className="text-sm font-semibold text-slate-800">
-                {RU_MONTHS[viewMonth]} {viewYear}
-              </span>
-              <button type="button" onClick={nextMonth} className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100">
-                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                </svg>
-              </button>
-            </div>
-
-            {/* Weekday headers */}
-            <div className="mb-1 grid grid-cols-7 text-center">
-              {RU_DAYS_SHORT.map((d) => (
-                <span key={d} className="text-[10px] font-semibold uppercase text-slate-400">{d}</span>
-              ))}
-            </div>
-
-            {/* Day cells */}
-            <div className="grid grid-cols-7 gap-y-0.5 text-center">
-              {cells.map((day, i) => {
-                if (!day) return <span key={i} className="h-8" />;
-                const cd = cellDateStr(day);
-                const isStart = cd === startDate;
-                const isEnd = cd === (picking === "end" && hoverDate ? hoverDate : endDate);
-                const isInRange = cd > rangeStart && cd < rangeEnd;
-                const isToday = cd === todayStr;
-                const isEndpoint = isStart || isEnd;
-
-                return (
+            <div className="sm:col-span-2 lg:col-span-1">
+              <span className="mb-1.5 block text-sm font-medium text-slate-700">Быстрый выбор</span>
+              <div className="flex h-11 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
+                {QUICK_RANGES.map((range) => (
                   <button
-                    key={i}
+                    key={range.days}
                     type="button"
-                    onClick={() => selectDay(day)}
-                    onMouseEnter={() => picking === "end" && setHoverDate(cd)}
-                    onMouseLeave={() => picking === "end" && setHoverDate(null)}
-                    className={[
-                      "relative flex h-8 w-full items-center justify-center text-sm transition",
-                      isEndpoint ? "z-10" : "",
-                      isInRange ? "bg-indigo-50 text-indigo-800" : "",
-                    ].join(" ")}
+                    onClick={() => applyQuickRange(range.days)}
+                    className="h-9 rounded-lg px-3 text-sm font-medium text-slate-600 transition hover:bg-white hover:text-slate-900 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                   >
-                    <span
-                      className={[
-                        "flex h-8 w-8 items-center justify-center rounded-full",
-                        isEndpoint ? "bg-indigo-600 font-bold text-white" : "",
-                        !isEndpoint && isToday ? "border border-indigo-400 font-semibold text-indigo-600" : "",
-                        !isEndpoint && !isToday && !isInRange ? "text-slate-700 hover:bg-slate-100" : "",
-                      ].join(" ")}
-                    >
-                      {day}
-                    </span>
+                    {range.label}
                   </button>
-                );
-              })}
+                ))}
+              </div>
             </div>
 
-            {/* Quick presets */}
-            <div className="mt-3 flex flex-wrap gap-1.5 border-t border-slate-100 pt-3">
-              {[
-                { label: "Сегодня", days: 0 },
-                { label: "7 дней", days: 6 },
-                { label: "30 дней", days: 29 },
-                { label: "Этот месяц", days: -1 },
-              ].map(({ label, days }) => (
+            <Button
+              type="submit"
+              variant={dirty && !validationError ? "primary" : "secondary"}
+              disabled={!dirty || Boolean(validationError) || loading}
+              className="h-11 w-full sm:col-span-2 lg:w-auto"
+            >
+              Применить
+            </Button>
+          </div>
+
+          <fieldset>
+            <legend className="mb-1.5 text-sm font-medium text-slate-700">Допуск между событием и визитом</legend>
+            <div className="inline-flex h-11 w-full rounded-xl border border-slate-200 bg-slate-50 p-1 sm:w-auto">
+              {([6, 24] as const).map((hours) => (
                 <button
-                  key={label}
+                  key={hours}
                   type="button"
-                  onClick={() => {
-                    const today = new Date();
-                    let s: string;
-                    let e: string;
-                    if (days === -1) {
-                      s = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().slice(0, 10);
-                      e = today.toISOString().slice(0, 10);
-                    } else {
-                      e = today.toISOString().slice(0, 10);
-                      const start = new Date(today);
-                      start.setDate(today.getDate() - days);
-                      s = start.toISOString().slice(0, 10);
-                    }
-                    onRangeChange(s, e);
-                    setCalOpen(false);
-                    setPicking("start");
-                  }}
-                  className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:border-indigo-400 hover:text-indigo-700"
+                  aria-pressed={windowHours === hours}
+                  onClick={() => onWindowHoursChange(hours)}
+                  className={`min-w-24 rounded-lg px-4 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                    windowHours === hours
+                      ? "bg-white text-indigo-700 shadow-sm ring-1 ring-slate-200"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
                 >
-                  {label}
+                  ± {hours} ч
                 </button>
               ))}
             </div>
-          </div>
-        )}
-      </div>
+          </fieldset>
+        </div>
 
-      {/* Window hours toggle */}
-      <div className="flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 shadow-sm">
-        <svg className="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-        </svg>
-        <span className="text-sm text-slate-500">Окно</span>
-        {([6, 24] as const).map((hours) => {
-          const selected = windowHours === hours;
-          return (
-            <button
-              key={hours}
-              type="button"
-              onClick={() => onWindowHoursChange(hours)}
-              className={`rounded-lg px-3 py-1 text-sm font-semibold transition ${
-                selected ? "bg-indigo-600 text-white shadow-sm" : "text-slate-500 hover:bg-slate-100"
+        {validationError ? <p className="text-sm font-medium text-rose-700">{validationError}</p> : null}
+
+        <div className="flex flex-col gap-3 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-2" role="status" aria-live="polite">
+            <span
+              className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                loading ? "animate-pulse bg-amber-500" : error ? "bg-rose-600" : "bg-emerald-600"
               }`}
-            >
-              {hours}ч
-            </button>
-          );
-        })}
-      </div>
+            />
+            <p className="text-sm text-slate-600">
+              {loading
+                ? "Обновляем данные…"
+                : error
+                  ? "Не удалось обновить сводку"
+                  : updatedAt
+                    ? `Данные загружены ${updatedAt}`
+                    : "Данные готовы"}
+            </p>
+          </div>
 
-      {/* Status */}
-      <div className="flex items-center gap-2">
-        <span className={`h-2 w-2 rounded-full ${loading ? "animate-pulse bg-amber-400" : "bg-emerald-500"}`} />
-        <span className="text-xs text-slate-500">{loading ? "Обновление..." : "В эфире"}</span>
-        {!loading && lastUpdatedTime && (
-          <span className="text-xs text-slate-400">· обновлено {lastUpdatedTime}</span>
-        )}
-      </div>
-    </section>
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={loading}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            <svg aria-hidden="true" className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <path d="M20 11a8 8 0 10-2.34 5.66" strokeLinecap="round" />
+              <path d="M20 5v6h-6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            Обновить
+          </button>
+        </div>
+      </form>
+    </div>
   );
 }
