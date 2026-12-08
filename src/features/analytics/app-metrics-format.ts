@@ -64,6 +64,20 @@ export function formatAxisLabel(start: string, groupBy: AppMetricsGroupBy): stri
   return `${pad(s.day)}.${pad(s.month)}`;
 }
 
+/** «Декабрь 2026» */
+export function formatMonthTitle(iso: string): string {
+  const { year, month } = parseIso(iso);
+  return `${MONTHS[month - 1]} ${year}`;
+}
+
+/** «09.11 – 08.12.2026», or with both years when the range crosses a year. */
+export function formatRangeShort(start: string, end: string): string {
+  const s = parseIso(start);
+  const e = parseIso(end);
+  const from = s.year === e.year ? `${pad(s.day)}.${pad(s.month)}` : formatFullDate(start);
+  return `${from} – ${formatFullDate(end)}`;
+}
+
 /** «25.11.2026» */
 export function formatFullDate(iso: string): string {
   const { year, month, day } = parseIso(iso);

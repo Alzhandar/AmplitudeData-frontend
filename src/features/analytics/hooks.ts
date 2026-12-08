@@ -2,32 +2,25 @@ import { useEffect, useRef, useState } from "react";
 
 import { analyticsApi } from "./api";
 import {
+  AppEvents,
+  AppEventsQuery,
   AppMetricsCoupons,
   AppMetricsQuery,
   AppMetricsRegistrations,
   AppMetricsTickets,
-  DailyActivityItem,
   PresenceStats,
 } from "./types";
 
-export type DashboardState = {
-  activity: DailyActivityItem[];
+export type PresenceState = {
   stats: PresenceStats | null;
   loading: boolean;
   error: string | null;
   lastUpdatedAt: string | null;
+  cached: boolean;
 };
 
-const initialState: DashboardState = {
-  activity: [],
-  stats: null,
-  loading: true,
-  error: null,
-  lastUpdatedAt: null,
-};
-
-export function useAnalyticsDashboard(startDate: string, endDate: string, windowHours: number, enabled: boolean = true) {
-  const [state, setState] = useState<DashboardState>(initialState);
+export function usePresenceStats(startDate: string, endDate: string, windowHours: number, enabled: boolean = true) {
+  const [state, setState] = useState<PresenceState>({ stats: null, loading: enabled, error: null, lastUpdatedAt: null, cached: false });
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -39,43 +32,22 @@ export function useAnalyticsDashboard(startDate: string, endDate: string, window
 
     const load = async () => {
       // Old values must not look like they belong to the newly selected query.
-      setState({
-        activity: [],
-        stats: null,
-        loading: true,
-        error: null,
-        lastUpdatedAt: null,
-      });
-
+      setState({ stats: null, loading: true, error: null, lastUpdatedAt: null, cached: false });
       try {
-        const [activity, stats] = await Promise.all([
-          // The activity endpoint is daily. Show the latest day from the selected range
-          // and label this scope explicitly in the table.
-          analyticsApi.getDailyActivity(endDate, controller.signal),
-          analyticsApi.getPresenceStats(startDate, endDate, windowHours, controller.signal),
-        ]);
-
+        const stats = await analyticsApi.getPresenceStats(startDate, endDate, windowHours, controller.signal);
         setState({
-          activity,
           stats,
           loading: false,
           error: null,
-          lastUpdatedAt: new Date().toISOString(),
+          lastUpdatedAt: stats.computed_at ?? stats.cached_at ?? new Date().toISOString(),
+          cached: Boolean(stats.cached),
         });
       } catch (error) {
         if (controller.signal.aborted) {
           return;
         }
-
         const message = error instanceof Error ? error.message : "Не удалось загрузить данные";
-
-        setState({
-          activity: [],
-          stats: null,
-          loading: false,
-          error: message,
-          lastUpdatedAt: null,
-        });
+        setState({ stats: null, loading: false, error: message, lastUpdatedAt: null, cached: false });
       }
     };
 
@@ -174,4 +146,62 @@ export function useAppMetricsTickets(query: AppMetricsQuery, enabled: boolean = 
 
 export function useAppMetricsCoupons(query: AppMetricsQuery, enabled: boolean = true) {
   return useAppMetricsResource(fetchCoupons, query, enabled);
+}
+
+/**
+ * Event counts for a period and a search text. The previous list stays visible while the next one loads
+ * (`stale`), because counting events takes several seconds.
+ */
+export function useAppEvents(query: AppEventsQuery, enabled: boolean = true) {
+  const [state, setState] = useState<{ data: AppEvents | null; loadedKey: string | null; loading: boolean; error: string | null }>({
+    data: null,
+    loadedKey: null,
+    loading: false,
+    error: null,
+  });
+  const [reloadKey, setReloadKey] = useState(0);
+  const forceRefreshRef = useRef(false);
+  const { startDate, endDate, query: text, limit } = query;
+  const key = `${startDate}|${endDate}|${text}|${limit}`;
+
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    const load = async () => {
+      const refresh = forceRefreshRef.current;
+      forceRefreshRef.current = false;
+      setState((previous) => ({ ...previous, loading: true, error: null }));
+      try {
+        const data = await analyticsApi.getAppEvents({ startDate, endDate, query: text, limit }, refresh, controller.signal);
+        setState({ data, loadedKey: key, loading: false, error: null });
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return;
+        }
+        const message = error instanceof Error ? error.message : "Не удалось загрузить данные";
+        setState((previous) => ({ ...previous, loading: false, error: message }));
+      }
+    };
+
+    void load();
+
+    return () => {
+      controller.abort();
+    };
+  }, [startDate, endDate, text, limit, key, enabled, reloadKey]);
+
+  return {
+    data: state.data,
+    error: state.error,
+    loading: enabled && (state.loading || (state.data === null && state.error === null)),
+    stale: state.data !== null && state.loadedKey !== key,
+    reload: () => {
+      forceRefreshRef.current = true;
+      setReloadKey((value) => value + 1);
+    },
+  };
 }

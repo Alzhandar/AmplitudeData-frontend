@@ -11,7 +11,7 @@ export function Segmented<T extends string>({ options, value, onChange, label, h
   return (
     <fieldset className="min-w-0">
       <legend className={hideLabel ? "sr-only" : "mb-1.5 text-sm font-medium text-slate-700"}>{label}</legend>
-      <div className="inline-flex h-10 max-w-full rounded-xl border border-slate-200 bg-slate-50 p-1">
+      <div className="inline-flex h-11 max-w-full rounded-xl border border-slate-200 bg-slate-50 p-1">
         {options.map((option) => (
           <button
             key={option.value}

@@ -1,40 +1,19 @@
 import { apiClient } from "@/features/common/api-client";
 import {
+  AppEvents,
+  AppEventsQuery,
   AppMetricsCoupons,
   AppMetricsQuery,
   AppMetricsRegistrations,
   AppMetricsTickets,
-  DailyActivityItem,
   PresenceStats,
 } from "./types";
 
-export type VisitSearchByPhonesRequest = {
-  start_date: string;
-  end_date: string;
-  phones: string[];
-};
-
 export const analyticsApi = {
-  getDailyActivity(date: string, signal?: AbortSignal): Promise<DailyActivityItem[]> {
-    return apiClient.get<DailyActivityItem[]>(
-      "/amplitude/today-mobile-activity/",
-      { date },
-      signal,
-    );
-  },
-
   getPresenceStats(startDate: string, endDate: string, windowHours: number, signal?: AbortSignal): Promise<PresenceStats> {
     return apiClient.get<PresenceStats>(
       "/amplitude/location-presence-stats/",
       { start_date: startDate, end_date: endDate, window_hours: windowHours },
-      signal,
-    );
-  },
-
-  visitSearchByPhones(payload: VisitSearchByPhonesRequest, signal?: AbortSignal): Promise<DailyActivityItem[]> {
-    return apiClient.post<VisitSearchByPhonesRequest, DailyActivityItem[]>(
-      "/amplitude/visit-search-by-date-phones/",
-      payload,
       signal,
     );
   },
@@ -51,6 +30,20 @@ export const analyticsApi = {
     return apiClient.get<AppMetricsTickets>(
       "/amplitude/app-metrics/tickets/",
       appMetricsParams(query, refresh),
+      signal,
+    );
+  },
+
+  getAppEvents(query: AppEventsQuery, refresh = false, signal?: AbortSignal): Promise<AppEvents> {
+    return apiClient.get<AppEvents>(
+      "/amplitude/app-metrics/events/",
+      {
+        start_date: query.startDate,
+        end_date: query.endDate,
+        q: query.query,
+        limit: query.limit,
+        ...(refresh ? { refresh: 1 } : {}),
+      },
       signal,
     );
   },

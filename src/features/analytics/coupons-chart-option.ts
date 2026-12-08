@@ -6,14 +6,14 @@ import { CHART_INK } from "./chart-theme";
 import { CouponPoint, cumulativeValues } from "./coupons-data";
 import { AppMetricsGroupBy, CouponGroup } from "./types";
 
-export type CouponMetric = "created" | "used";
+export type CouponMetric = "issued" | "used";
 
 export const COUPON_SERIES: Record<CouponMetric, { label: string; color: string; hint: string }> = {
-  created: { label: "Создано", color: "#257de0", hint: "Купоны, созданные в этот день, неделю или месяц" },
-  used: { label: "Применено", color: "#f47230", hint: "Купоны, применённые в этот период (в том числе созданные раньше)" },
+  issued: { label: "Выдано", color: "#257de0", hint: "Купоны, выданные гостям в этот период" },
+  used: { label: "Применено", color: "#f47230", hint: "Купоны, применённые в этот период (в том числе выданные раньше)" },
 };
 
-export const COUPON_METRICS: CouponMetric[] = ["created", "used"];
+export const COUPON_METRICS: CouponMetric[] = ["issued", "used"];
 
 export const COUPON_PLOT_HEIGHT = 260;
 const TOP = 14;
@@ -89,7 +89,7 @@ export function buildCouponChartOption(input: CouponChartInput): EChartsCoreOpti
   const inProgress = points.map((point, index) => (point.inProgress ? index : -1)).filter((index) => index >= 0);
 
   const values: Record<CouponMetric, number[]> = {
-    created: input.cumulative ? cumulativeValues(points.map((p) => p.created)) : points.map((p) => p.created),
+    issued: input.cumulative ? cumulativeValues(points.map((p) => p.issued)) : points.map((p) => p.issued),
     used: input.cumulative ? cumulativeValues(points.map((p) => p.used)) : points.map((p) => p.used),
   };
 
@@ -106,7 +106,7 @@ export function buildCouponChartOption(input: CouponChartInput): EChartsCoreOpti
       showAllSymbol: true,
       lineStyle: { width: 2, color: meta.color },
       itemStyle: { color: meta.color, borderColor: CHART_INK.surface, borderWidth: 2 },
-      areaStyle: metric === "created" ? { color: meta.color, opacity: 0.1 } : undefined,
+      areaStyle: metric === "issued" ? { color: meta.color, opacity: 0.1 } : undefined,
       emphasis: { scale: 1.4, itemStyle: { color: meta.color, borderColor: CHART_INK.surface, borderWidth: 2 } },
       z: 3,
       markArea:

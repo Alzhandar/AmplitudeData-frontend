@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode, useState } from "react";
+import { KeyboardEvent, ReactNode, useRef, useState } from "react";
 
 import { Skeleton } from "@/features/common/components/ui/Skeleton";
 import {
@@ -23,11 +23,20 @@ import {
   AppMetricsTickets,
 } from "../types";
 
-const VISIBLE_ROWS = 14;
-const TH = "px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500 sm:px-5";
+const TH = "sticky top-0 z-10 bg-white px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500 sm:px-5";
 const TD = "px-1.5 py-3 text-right tabular-nums text-slate-700 sm:px-5";
+const TOTAL_TD = "sticky bottom-0 border-t border-slate-200 bg-slate-50 py-3";
 
-const COUNTRY_NAMES: Record<AnalyticsCountry, string> = { kz: "Казахстан", uz: "Узбекистан", all: "обе страны" };
+const COUNTRY_NAMES: Record<AnalyticsCountry, string> = { kz: "Казахстан", uz: "Узбекистан", all: "Обе страны" };
+
+type TabKey = "registrations" | "tickets";
+
+const TABS: { key: TabKey; label: string }[] = [
+  { key: "registrations", label: "Регистрации" },
+  { key: "tickets", label: "Билеты" },
+];
+
+type Resource<T> = { data: T | null; loading: boolean; stale: boolean; failed: boolean };
 
 function PeriodCell({ start, end, groupBy, inProgress, partial }: { start: string; end: string; groupBy: AppMetricsGroupBy; inProgress: boolean; partial: boolean }) {
   const { main, year } = formatPeriod(start, end, groupBy);
@@ -52,217 +61,94 @@ function PeriodCell({ start, end, groupBy, inProgress, partial }: { start: strin
   );
 }
 
-function TableShell({
-  title,
-  description,
-  freshness,
-  loading,
-  stale,
-  empty,
-  failed,
-  canExport,
-  onExport,
-  note,
-  footer,
-  children,
-}: {
-  title: string;
-  description: string;
-  freshness: string;
-  loading: boolean;
-  stale: boolean;
-  empty: boolean;
-  failed: boolean;
-  canExport: boolean;
-  onExport: () => void;
-  note: ReactNode;
-  footer?: ReactNode;
-  children: ReactNode;
-}) {
+function Notes({ children }: { children: ReactNode }) {
   return (
-    <section aria-label={title} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-busy={loading || stale}>
-      <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-        <div>
-          <h3 className="text-base font-semibold text-slate-950">{title}</h3>
-          <p className="mt-0.5 text-sm text-slate-500">{description}</p>
-          {freshness ? <p className="mt-1 text-xs font-medium text-slate-500">{freshness}</p> : null}
-        </div>
-        <button
-          type="button"
-          onClick={onExport}
-          disabled={!canExport}
-          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-        >
-          <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-            <path d="M12 3v12m0 0l-4-4m4 4l4-4M5 19h14" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          CSV
-        </button>
-      </div>
-
-      {loading ? (
-        <div className="space-y-3 px-5 py-4" aria-hidden="true">
-          {Array.from({ length: 5 }).map((_, index) => (
-            <Skeleton key={index} className="h-6 w-full" />
-          ))}
-        </div>
-      ) : failed ? (
-        <p className="px-5 py-10 text-center text-sm text-slate-500">Не удалось загрузить данные. Нажмите «Обновить» над графиком.</p>
-      ) : empty ? (
-        <p className="px-5 py-10 text-center text-sm text-slate-500">За выбранный период данных нет.</p>
-      ) : (
-        <div className={stale ? "opacity-60 transition-opacity" : "transition-opacity"}>
-          {children}
-          {footer}
-          <p className="border-t border-slate-100 px-5 py-3 text-xs leading-relaxed text-slate-500">{note}</p>
-        </div>
-      )}
-    </section>
+    <details className="group border-t border-slate-100 px-5 py-3 sm:px-6">
+      <summary className="cursor-pointer text-xs font-medium text-slate-500 hover:text-slate-700">Как считается</summary>
+      <p className="mt-2 text-xs leading-relaxed text-slate-500">{children}</p>
+    </details>
   );
 }
 
-function ShowAll({ total, expanded, onToggle }: { total: number; expanded: boolean; onToggle: () => void }) {
-  if (total <= VISIBLE_ROWS) return null;
+function PeriodsScroll({ label, minWidth, children }: { label: string; minWidth: string; children: ReactNode }) {
   return (
-    <div className="border-t border-slate-100 px-5 py-3">
-      <button type="button" onClick={onToggle} className="text-xs font-medium text-indigo-600 hover:text-indigo-800">
-        {expanded ? `Показать только последние ${VISIBLE_ROWS}` : `Показать все периоды (${total})`}
-      </button>
+    <div className="max-h-[22rem] overflow-auto" tabIndex={0} aria-label={label}>
+      <table className={`w-full text-sm ${minWidth}`}>{children}</table>
     </div>
   );
 }
 
-export function RegistrationsTable({
-  data,
-  country,
-  loading,
-  stale,
-  failed,
-}: {
-  data: AppMetricsRegistrations | null;
-  country: AnalyticsCountry;
-  loading: boolean;
-  stale: boolean;
-  failed: boolean;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const noActivity = data !== null && data.activity_through === null;
-  const rows = data ? [...data.rows].reverse() : [];
-  const visible = expanded ? rows : rows.slice(0, VISIBLE_ROWS);
-  const totals = data ? pickRegistrationCell(data.totals, country) : null;
-  const groupBy = data?.group_by ?? "week";
-
-  function exportCsv() {
-    if (!data || !totals) return;
-    const lines = [...data.rows].map((row) => {
-      const cell = pickRegistrationCell(row, country);
-      return [
-        formatPeriodPlain(row.period_start, row.period_end, groupBy),
-        cell.registrations,
-        cell.excluded,
-        cell.valid,
-        noActivity ? "" : cell.returned,
-        noActivity || cell.valid === 0 ? "" : ((cell.returned / cell.valid) * 100).toFixed(1).replace(".", ","),
-      ];
-    });
-    downloadCsv(`registrations-${country}-${groupBy}-${data.start_date}-${data.end_date}.csv`, [
-      ["Период", "Всего", "Исключено (устройства сотрудников)", "Верных", "Вернулись", "Доля вернувшихся от верных, %"],
-      ...lines,
-      ["Итого", totals.registrations, totals.excluded, totals.valid, noActivity ? "" : totals.returned, ""],
-    ]);
-  }
-
-  const freshness = data
-    ? [
-        data.registrations_synced_at ? `Регистрации загружены ${formatShortDateTime(data.registrations_synced_at)}` : "",
-        data.activity_through ? `события Amplitude по ${formatShortDate(data.activity_through)}` : "",
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : "";
+function RegistrationsPanel({ data, country, rowLimit }: { data: AppMetricsRegistrations; country: AnalyticsCountry; rowLimit?: number }) {
+  const noActivity = data.activity_through === null;
+  const rows = [...data.rows].reverse().slice(0, rowLimit);
+  const totals = pickRegistrationCell(data.totals, country);
+  const groupBy = data.group_by;
 
   return (
-    <TableShell
-      title="Регистрации по периодам"
-      description={`${COUNTRY_NAMES[country][0].toUpperCase()}${COUNTRY_NAMES[country].slice(1)}`}
-      freshness={freshness}
-      loading={loading && data === null}
-      stale={stale}
-      empty={data !== null && rows.length === 0}
-      failed={failed && data === null}
-      canExport={data !== null && rows.length > 0 && !stale}
-      onExport={exportCsv}
-      note={
-        <>
-          «Исключено» — регистрации с устройств сотрудников: iPhone, на котором за неделю создано 5 и более аккаунтов. «Верные» — все остальные.
-          «Вернулись» — верные регистрации, после которых было любое событие в приложении в день позже регистрации; это накопительный показатель, а не
-          D1/D7: у старых периодов окно наблюдения длиннее. Неделя — с понедельника по воскресенье.
-          {noActivity ? " События Amplitude ещё не загружены, поэтому «Вернулись» пока пусто." : ""}
-        </>
-      }
-      footer={<ShowAll total={rows.length} expanded={expanded} onToggle={() => setExpanded((value) => !value)} />}
-    >
-      <div className="overflow-x-auto" tabIndex={0} aria-label="Регистрации по периодам">
-        <table className="w-full min-w-[640px] text-sm">
-          <caption className="sr-only">Регистрации по периодам за выбранные даты</caption>
-          <thead>
-            <tr className="border-b border-slate-100">
-              <th scope="col" className={`${TH} sticky left-0 bg-white !text-left`}>Период</th>
-              <th scope="col" className={TH}>Всего</th>
-              <th scope="col" className={TH} title="Регистрации с устройств сотрудников">Исключено</th>
-              <th scope="col" className={TH}>Верных</th>
-              <th scope="col" className={TH} title="Верные регистрации, после которых было событие в любой день позже дня регистрации">Вернулись</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {visible.map((row) => {
-              const cell = pickRegistrationCell(row, country);
-              return (
-                <tr key={row.period_start} className="group hover:bg-slate-50">
-                  <PeriodCell start={row.period_start} end={row.period_end} groupBy={groupBy} inProgress={row.in_progress} partial={row.partial} />
-                  <td className={TD}>{formatNumber(cell.registrations)}</td>
-                  <td className={TD}>
-                    {formatNumber(cell.excluded)}
-                    {cell.excluded_devices > 0 ? <span className="block text-[11px] text-slate-400">{cell.excluded_devices} устр.</span> : null}
-                  </td>
-                  <td className={`${TD} font-semibold text-slate-900`}>{formatNumber(cell.valid)}</td>
-                  <td className={TD}>
-                    {noActivity ? (
-                      "—"
-                    ) : (
-                      <>
-                        {formatNumber(cell.returned)}
-                        <span className="block text-[11px] text-slate-400">{formatPercent(cell.returned, cell.valid)}</span>
-                      </>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-          {totals ? (
-            <tfoot>
-              <tr className="border-t border-slate-200 bg-slate-50/60 font-semibold text-slate-900">
-                <td className="px-4 py-3 text-left sm:px-5">Итого за период</td>
-                <td className={TD}>{formatNumber(totals.registrations)}</td>
-                <td className={TD}>{formatNumber(totals.excluded)}</td>
-                <td className={TD}>{formatNumber(totals.valid)}</td>
+    <>
+      <PeriodsScroll label="Регистрации по периодам" minWidth="min-w-[640px]">
+        <caption className="sr-only">Регистрации по периодам за выбранные даты</caption>
+        <thead>
+          <tr className="border-b border-slate-100">
+            <th scope="col" className={`${TH} left-0 z-20 !text-left`}>Период</th>
+            <th scope="col" className={TH}>Всего</th>
+            <th scope="col" className={TH} title="Регистрации с устройств сотрудников">Исключено</th>
+            <th scope="col" className={TH}>Целевые</th>
+            <th scope="col" className={TH}>Повторно активировались</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {rows.map((row) => {
+            const cell = pickRegistrationCell(row, country);
+            return (
+              <tr key={row.period_start} className="group hover:bg-slate-50">
+                <PeriodCell start={row.period_start} end={row.period_end} groupBy={groupBy} inProgress={row.in_progress} partial={row.partial} />
+                <td className={TD}>{formatNumber(cell.registrations)}</td>
+                <td className={TD}>
+                  {formatNumber(cell.excluded)}
+                  {cell.excluded_devices > 0 ? <span className="block text-xs text-slate-400">{cell.excluded_devices} устр.</span> : null}
+                </td>
+                <td className={`${TD} font-semibold text-slate-900`}>{formatNumber(cell.valid)}</td>
                 <td className={TD}>
                   {noActivity ? (
                     "—"
                   ) : (
                     <>
-                      {formatNumber(totals.returned)}
-                      <span className="block text-[11px] font-normal text-slate-400">{formatPercent(totals.returned, totals.valid)}</span>
+                      {formatNumber(cell.returned)}
+                      <span className="block text-xs text-slate-400">{formatPercent(cell.returned, cell.valid)}</span>
                     </>
                   )}
                 </td>
               </tr>
-            </tfoot>
-          ) : null}
-        </table>
-      </div>
-    </TableShell>
+            );
+          })}
+        </tbody>
+        <tfoot>
+          <tr className="font-semibold text-slate-900">
+            <td className={`${TOTAL_TD} left-0 z-10 px-4 text-left sm:px-5`}>Итого за период</td>
+            <td className={`${TOTAL_TD} ${TD}`}>{formatNumber(totals.registrations)}</td>
+            <td className={`${TOTAL_TD} ${TD}`}>{formatNumber(totals.excluded)}</td>
+            <td className={`${TOTAL_TD} ${TD}`}>{formatNumber(totals.valid)}</td>
+            <td className={`${TOTAL_TD} ${TD}`}>
+              {noActivity ? (
+                "—"
+              ) : (
+                <>
+                  {formatNumber(totals.returned)}
+                  <span className="block text-xs font-normal text-slate-400">{formatPercent(totals.returned, totals.valid)}</span>
+                </>
+              )}
+            </td>
+          </tr>
+        </tfoot>
+      </PeriodsScroll>
+      <Notes>
+        «Исключено» — регистрации с устройств сотрудников: iPhone, на котором за неделю создано 5 и более аккаунтов. «Целевые» — все остальные. «Повторно активировались» — целевые
+        регистрации, после которых было любое событие в приложении в день позже регистрации; это накопительный показатель, а не D1/D7: у старых периодов окно наблюдения
+        длиннее. Неделя — с понедельника по воскресенье.
+        {noActivity ? " События Amplitude ещё не загружены, поэтому «Повторно активировались» пока пусто." : ""}
+      </Notes>
+    </>
   );
 }
 
@@ -276,97 +162,231 @@ function MoneyCell({ cells, currencies, country }: { cells: { kz: AppMetricsTick
   );
 }
 
-export function TicketsTable({
-  data,
+function TicketsPanel({ data, country, rowLimit }: { data: AppMetricsTickets; country: AnalyticsCountry; rowLimit?: number }) {
+  const rows = [...data.rows].reverse().slice(0, rowLimit);
+  const totals = pickTicketCell(data.totals, country);
+  const groupBy = data.group_by;
+  const currencies = data.currencies;
+
+  return (
+    <>
+      <PeriodsScroll label="Билеты по периодам" minWidth="min-w-[600px]">
+        <caption className="sr-only">Продажи билетов по периодам за выбранные даты</caption>
+        <thead>
+          <tr className="border-b border-slate-100">
+            <th scope="col" className={`${TH} left-0 z-20 !text-left`}>Период</th>
+            <th scope="col" className={TH}>Покупатели</th>
+            <th scope="col" className={TH}>Билеты</th>
+            <th scope="col" className={TH}>Сумма</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {rows.map((row) => {
+            const cell = pickTicketCell(row, country);
+            return (
+              <tr key={row.period_start} className="group hover:bg-slate-50">
+                <PeriodCell start={row.period_start} end={row.period_end} groupBy={groupBy} inProgress={row.in_progress} partial={row.partial} />
+                <td className={TD}>{formatNumber(cell.buyers)}</td>
+                <td className={`${TD} font-semibold text-slate-900`}>{formatNumber(cell.tickets)}</td>
+                <td className={TD}><MoneyCell cells={row} currencies={currencies} country={country} /></td>
+              </tr>
+            );
+          })}
+        </tbody>
+        <tfoot>
+          <tr className="font-semibold text-slate-900">
+            <td className={`${TOTAL_TD} left-0 z-10 px-4 text-left sm:px-5`}>Итого за период</td>
+            <td className={`${TOTAL_TD} ${TD}`}>{formatNumber(totals.buyers)}</td>
+            <td className={`${TOTAL_TD} ${TD}`}>{formatNumber(totals.tickets)}</td>
+            <td className={`${TOTAL_TD} ${TD}`}><MoneyCell cells={data.totals} currencies={currencies} country={country} /></td>
+          </tr>
+        </tfoot>
+      </PeriodsScroll>
+      <Notes>
+        Билеты, купленные через мобильное приложение. Покупатель — уникальный гость: в строке «Итого» он посчитан один раз за весь период, поэтому покупатели по строкам не
+        складываются. Билеты и сумма даны без вычета возвратов; сумма — стоимость заказов, в которых есть билеты. Время местное.
+      </Notes>
+    </>
+  );
+}
+
+function registrationsCsv(data: AppMetricsRegistrations, country: AnalyticsCountry) {
+  const noActivity = data.activity_through === null;
+  const totals = pickRegistrationCell(data.totals, country);
+  const lines = data.rows.map((row) => {
+    const cell = pickRegistrationCell(row, country);
+    return [
+      formatPeriodPlain(row.period_start, row.period_end, data.group_by),
+      cell.registrations,
+      cell.excluded,
+      cell.valid,
+      noActivity ? "" : cell.returned,
+      noActivity || cell.valid === 0 ? "" : ((cell.returned / cell.valid) * 100).toFixed(1).replace(".", ","),
+    ];
+  });
+  downloadCsv(`registrations-${country}-${data.group_by}-${data.start_date}-${data.end_date}.csv`, [
+    ["Период", "Всего", "Исключено (устройства сотрудников)", "Целевые", "Повторно активировались", "Доля повторно активировавшихся от целевых, %"],
+    ...lines,
+    ["Итого", totals.registrations, totals.excluded, totals.valid, noActivity ? "" : totals.returned, ""],
+  ]);
+}
+
+function ticketsCsv(data: AppMetricsTickets, country: AnalyticsCountry) {
+  const totals = pickTicketCell(data.totals, country);
+  const currencies = data.currencies;
+  const money = (cells: { kz: AppMetricsTicketCell; uz: AppMetricsTicketCell }) =>
+    country === "all" ? [Math.round(cells.kz.money), Math.round(cells.uz.money)] : [Math.round(cells[country].money)];
+  const moneyHeaders =
+    country === "all"
+      ? [`Сумма заказов с билетами, ${currencyLabel(currencies.kz || "KZT")}`, `Сумма заказов с билетами, ${currencyLabel(currencies.uz || "UZS")}`]
+      : [`Сумма заказов с билетами, ${currencyLabel(currencies[country])}`];
+  const lines = data.rows.map((row) => {
+    const cell = pickTicketCell(row, country);
+    return [formatPeriodPlain(row.period_start, row.period_end, data.group_by), cell.buyers, cell.tickets, ...money(row)];
+  });
+  downloadCsv(`tickets-${country}-${data.group_by}-${data.start_date}-${data.end_date}.csv`, [
+    ["Период", "Покупатели", "Билеты", ...moneyHeaders],
+    ...lines,
+    ["Итого за период", totals.buyers, totals.tickets, ...money(data.totals)],
+  ]);
+}
+
+export function PeriodsTables({
+  registrations,
+  tickets,
   country,
-  loading,
-  stale,
-  failed,
 }: {
-  data: AppMetricsTickets | null;
+  registrations: Resource<AppMetricsRegistrations>;
+  tickets: Resource<AppMetricsTickets>;
   country: AnalyticsCountry;
-  loading: boolean;
-  stale: boolean;
-  failed: boolean;
 }) {
+  const [tab, setTab] = useState<TabKey>("registrations");
   const [expanded, setExpanded] = useState(false);
-  const rows = data ? [...data.rows].reverse() : [];
-  const visible = expanded ? rows : rows.slice(0, VISIBLE_ROWS);
-  const totals = data ? pickTicketCell(data.totals, country) : null;
-  const groupBy = data?.group_by ?? "week";
-  const currencies = data?.currencies ?? { kz: "KZT", uz: "UZS" };
+  const [showAll, setShowAll] = useState(false);
+  const tabRefs = useRef<Record<TabKey, HTMLButtonElement | null>>({ registrations: null, tickets: null });
+
+  const active = tab === "registrations" ? registrations : tickets;
+  const rowsCount = active.data ? active.data.rows.length : 0;
+  const stale = active.stale;
+
+  const freshness =
+    tab === "registrations" && registrations.data
+      ? [
+          registrations.data.registrations_synced_at ? `Регистрации загружены ${formatShortDateTime(registrations.data.registrations_synced_at)}` : "",
+          registrations.data.activity_through ? `события Amplitude по ${formatShortDate(registrations.data.activity_through)}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : tab === "tickets" && tickets.data
+        ? `Данные на ${formatShortDateTime(tickets.data.generated_at)}`
+        : "";
 
   function exportCsv() {
-    if (!data || !totals) return;
-    const money = (cells: { kz: AppMetricsTicketCell; uz: AppMetricsTicketCell }) =>
-      country === "all"
-        ? [Math.round(cells.kz.money), Math.round(cells.uz.money)]
-        : [Math.round(cells[country].money)];
-    const moneyHeaders =
-      country === "all"
-        ? [`Сумма заказов с билетами, ${currencyLabel(currencies.kz || "KZT")}`, `Сумма заказов с билетами, ${currencyLabel(currencies.uz || "UZS")}`]
-        : [`Сумма заказов с билетами, ${currencyLabel(currencies[country])}`];
-    const lines = data.rows.map((row) => {
-      const cell = pickTicketCell(row, country);
-      return [formatPeriodPlain(row.period_start, row.period_end, groupBy), cell.buyers, cell.tickets, ...money(row)];
-    });
-    downloadCsv(`tickets-${country}-${groupBy}-${data.start_date}-${data.end_date}.csv`, [
-      ["Период", "Покупатели", "Билеты", ...moneyHeaders],
-      ...lines,
-      ["Итого за период", totals.buyers, totals.tickets, ...money(data.totals)],
-    ]);
+    if (tab === "registrations" && registrations.data) registrationsCsv(registrations.data, country);
+    if (tab === "tickets" && tickets.data) ticketsCsv(tickets.data, country);
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+    const next: TabKey = tab === "registrations" ? "tickets" : "registrations";
+    setTab(next);
+    tabRefs.current[next]?.focus();
+    event.preventDefault();
   }
 
   return (
-    <TableShell
-      title="Билеты по периодам"
-      description={`${COUNTRY_NAMES[country][0].toUpperCase()}${COUNTRY_NAMES[country].slice(1)}`}
-      freshness={data ? `Данные на ${formatShortDateTime(data.generated_at)}` : ""}
-      loading={loading && data === null}
-      stale={stale}
-      empty={data !== null && rows.length === 0}
-      failed={failed && data === null}
-      canExport={data !== null && rows.length > 0 && !stale}
-      onExport={exportCsv}
-      note="Билеты, купленные через мобильное приложение. Покупатель — уникальный гость: в строке «Итого» он посчитан один раз за весь период, поэтому покупатели по строкам не складываются. Билеты и сумма даны без вычета возвратов; сумма — стоимость заказов, в которых есть билеты. Время местное."
-      footer={<ShowAll total={rows.length} expanded={expanded} onToggle={() => setExpanded((value) => !value)} />}
-    >
-      <div className="overflow-x-auto" tabIndex={0} aria-label="Билеты по периодам">
-        <table className="w-full min-w-[600px] text-sm">
-          <caption className="sr-only">Продажи билетов по периодам за выбранные даты</caption>
-          <thead>
-            <tr className="border-b border-slate-100">
-              <th scope="col" className={`${TH} sticky left-0 bg-white !text-left`}>Период</th>
-              <th scope="col" className={TH}>Покупатели</th>
-              <th scope="col" className={TH}>Билеты</th>
-              <th scope="col" className={TH}>Сумма</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {visible.map((row) => {
-              const cell = pickTicketCell(row, country);
+    <section aria-label="Данные по периодам" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-busy={active.loading || stale}>
+      <div className={`flex flex-col gap-3 px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 ${expanded ? "border-b border-slate-100" : ""}`}>
+        <div>
+          <h3 className="text-base font-semibold text-slate-950">По периодам</h3>
+          <p className="mt-0.5 text-sm text-slate-500">
+            {COUNTRY_NAMES[country]}
+            {freshness ? ` · ${freshness}` : ""}
+          </p>
+        </div>
+        {expanded ? <div className="flex flex-wrap items-center gap-2">
+          <div role="tablist" aria-label="Что показывать по периодам" onKeyDown={onKeyDown} className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+            {TABS.map((item) => {
+              const selected = item.key === tab;
               return (
-                <tr key={row.period_start} className="group hover:bg-slate-50">
-                  <PeriodCell start={row.period_start} end={row.period_end} groupBy={groupBy} inProgress={row.in_progress} partial={row.partial} />
-                  <td className={TD}>{formatNumber(cell.buyers)}</td>
-                  <td className={`${TD} font-semibold text-slate-900`}>{formatNumber(cell.tickets)}</td>
-                  <td className={TD}><MoneyCell cells={row} currencies={currencies} country={country} /></td>
-                </tr>
+                <button
+                  key={item.key}
+                  ref={(node) => {
+                    tabRefs.current[item.key] = node;
+                  }}
+                  id={`periods-tab-${item.key}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-controls="periods-panel"
+                  tabIndex={selected ? 0 : -1}
+                  onClick={() => {
+                    setTab(item.key);
+                    setShowAll(false);
+                  }}
+                  className={[
+                    "min-h-11 rounded-lg px-3.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500",
+                    selected ? "bg-white text-slate-950 shadow-sm ring-1 ring-slate-200" : "text-slate-600 hover:text-slate-900",
+                  ].join(" ")}
+                >
+                  {item.label}
+                </button>
               );
             })}
-          </tbody>
-          {totals && data ? (
-            <tfoot>
-              <tr className="border-t border-slate-200 bg-slate-50/60 font-semibold text-slate-900">
-                <td className="px-4 py-3 text-left sm:px-5">Итого за период</td>
-                <td className={TD}>{formatNumber(totals.buyers)}</td>
-                <td className={TD}>{formatNumber(totals.tickets)}</td>
-                <td className={TD}><MoneyCell cells={data.totals} currencies={currencies} country={country} /></td>
-              </tr>
-            </tfoot>
-          ) : null}
-        </table>
+          </div>
+          <button
+            type="button"
+            onClick={exportCsv}
+            disabled={active.data === null || rowsCount === 0 || stale}
+            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <path d="M12 3v12m0 0l-4-4m4 4l4-4M5 19h14" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            CSV
+          </button>
+        </div> : (
+          <button
+            type="button"
+            onClick={() => setExpanded(true)}
+            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            aria-expanded="false"
+          >
+            Показать данные
+          </button>
+        )}
       </div>
-    </TableShell>
+
+      {expanded ? <div id="periods-panel" role="tabpanel" aria-labelledby={`periods-tab-${tab}`}>
+        {active.loading && active.data === null ? (
+          <div className="space-y-3 px-5 py-4" aria-hidden="true">
+            {Array.from({ length: 5 }).map((_, index) => (
+              <Skeleton key={index} className="h-6 w-full" />
+            ))}
+          </div>
+        ) : active.failed && active.data === null ? (
+          <p className="px-5 py-10 text-center text-sm text-slate-500">Не удалось загрузить данные. Нажмите «Обновить» над графиком.</p>
+        ) : active.data === null || rowsCount === 0 ? (
+          <p className="px-5 py-10 text-center text-sm text-slate-500">За выбранный период данных нет.</p>
+        ) : (
+          <div className={stale ? "opacity-60 transition-opacity" : "transition-opacity"}>
+            {tab === "registrations" && registrations.data ? <RegistrationsPanel data={registrations.data} country={country} rowLimit={showAll ? undefined : 5} /> : null}
+            {tab === "tickets" && tickets.data ? <TicketsPanel data={tickets.data} country={country} rowLimit={showAll ? undefined : 5} /> : null}
+          </div>
+        )}
+        {active.data && rowsCount > 5 ? (
+          <div className="flex justify-center border-t border-slate-100 px-5 py-3">
+            <button
+              type="button"
+              onClick={() => setShowAll((value) => !value)}
+              className="min-h-11 rounded-xl px-4 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              aria-expanded={showAll}
+            >
+              {showAll ? "Показать последние 5" : `Показать все (${formatNumber(rowsCount)})`}
+            </button>
+          </div>
+        ) : null}
+      </div> : null}
+    </section>
   );
 }

@@ -24,7 +24,7 @@ type CouponsChartProps = {
 };
 
 const BUTTON =
-  "inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex min-h-11 items-center gap-2 rounded-xl border px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50";
 
 function ActionButton({ onClick, disabled, title, children }: { onClick: () => void; disabled?: boolean; title?: string; children: ReactNode }) {
   return (
@@ -151,7 +151,7 @@ export function CouponsChart({ points, groups, groupBy, stale, summary, fileStem
   return (
     <div>
       <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-4 sm:px-6">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div role="group" aria-label="Что показывать на графике" className="flex flex-wrap gap-2">
             {COUPON_METRICS.map((metric) => {
               const meta = COUPON_SERIES[metric];
@@ -172,23 +172,29 @@ export function CouponsChart({ points, groups, groupBy, stale, summary, fileStem
             })}
           </div>
 
-          <span className="mx-1 hidden h-6 w-px bg-slate-200 sm:block" aria-hidden="true" />
-
-          <button
-            type="button"
-            aria-pressed={cumulative}
-            title="Показывать нарастающий итог с начала периода"
-            onClick={() => setCumulative((value) => !value)}
-            className={`${BUTTON} ${cumulative ? "border-indigo-200 bg-indigo-50 text-indigo-700" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}
-          >
-            Накопительно
-          </button>
-          <ActionButton onClick={resetZoom} disabled={zoomed === null} title="Показать весь выбранный период">
-            Сбросить масштаб
-          </ActionButton>
-          <ActionButton onClick={downloadPng} disabled={nothingVisible} title="Скачать картинку графика">
-            PNG
-          </ActionButton>
+          <details className="group relative">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 [&::-webkit-details-marker]:hidden">
+              Настроить график
+              <svg aria-hidden="true" className="h-4 w-4 transition group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m8 10 4 4 4-4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </summary>
+            <div className="mt-2 flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 shadow-lg sm:absolute sm:right-0 sm:z-30 sm:w-max">
+              <button
+                type="button"
+                aria-pressed={cumulative}
+                title="Показывать нарастающий итог с начала периода"
+                onClick={() => setCumulative((value) => !value)}
+                className={`${BUTTON} ${cumulative ? "border-indigo-200 bg-indigo-50 text-indigo-700" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}
+              >
+                Накопительно
+              </button>
+              <ActionButton onClick={resetZoom} disabled={zoomed === null} title="Показать весь выбранный период">
+                Сбросить масштаб
+              </ActionButton>
+              <ActionButton onClick={downloadPng} disabled={nothingVisible} title="Скачать картинку графика">
+                Скачать PNG
+              </ActionButton>
+            </div>
+          </details>
         </div>
       </div>
 
@@ -207,8 +213,8 @@ export function CouponsChart({ points, groups, groupBy, stale, summary, fileStem
           ) : null}
         </div>
         <p className="px-2 pb-1 pt-2 text-xs leading-5 text-slate-500">
-          «Создано» и «Применено» считаются по своим датам: применить можно купон, созданный раньше, поэтому линии не обязаны совпадать.
-          Ctrl + колесо мыши (на тачпаде — щипок) меняет масштаб, перетаскивание сдвигает период. Серый фон — период ещё не закончился.
+          «Выдано» и «Применено» считаются по своим датам: применить можно купон, выданный раньше, поэтому линии не обязаны совпадать.
+          <span className="hidden sm:inline"> Ctrl + колесо мыши (на тачпаде — щипок) меняет масштаб, перетаскивание сдвигает период.</span> Серый фон — период ещё не закончился.
         </p>
       </div>
     </div>

@@ -4,7 +4,7 @@ import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "re
 
 import type { ECharts } from "../echarts-setup";
 import { ZoomWindow, activePanels, buildChartOption, chartHeight } from "../chart-option";
-import { SERIES, SERIES_ORDER } from "../chart-theme";
+import { PANEL_TITLES, PanelId, SERIES, SERIES_ORDER } from "../chart-theme";
 import { ChartPoint, MetricKey, SMOOTHING_WINDOW, isAdditive } from "../metrics-data";
 import { AppMetricsGroupBy } from "../types";
 
@@ -26,6 +26,7 @@ type MetricsChartProps = {
 };
 
 const DEFAULT_HIDDEN: MetricKey[] = SERIES_ORDER.filter((key) => SERIES[key].hiddenByDefault);
+const PANELS: PanelId[] = ["registrations", "tickets", "money"];
 
 function ToggleButton({
   pressed,
@@ -48,7 +49,7 @@ function ToggleButton({
       disabled={disabled}
       onClick={onClick}
       className={[
-        "inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex min-h-11 items-center gap-2 rounded-xl border px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50",
         pressed ? "border-indigo-200 bg-indigo-50 text-indigo-700" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
       ].join(" ")}
     >
@@ -64,7 +65,7 @@ function ActionButton({ onClick, disabled, title, children }: { onClick: () => v
       title={title}
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+      className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
     >
       {children}
     </button>
@@ -99,6 +100,7 @@ export function MetricsChart({
   const [hidden, setHidden] = useState<Set<MetricKey>>(() => new Set(DEFAULT_HIDDEN));
   const [cumulative, setCumulative] = useState(false);
   const [smooth, setSmooth] = useState(false);
+  const [activePanel, setActivePanel] = useState<PanelId>("registrations");
 
   const compact = width > 0 && width < 640;
   const animate = typeof window === "undefined" ? false : !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -108,11 +110,12 @@ export function MetricsChart({
   const visibleKeys = useMemo(
     () =>
       SERIES_ORDER.filter((key) => {
+        if (SERIES[key].panel !== activePanel) return false;
         if (unavailable[key] !== undefined || hidden.has(key)) return false;
         if (key === "money" && !currency) return false;
         return !(cumulative && !isAdditive(key));
       }),
-    [unavailable, hidden, currency, cumulative],
+    [activePanel, unavailable, hidden, currency, cumulative],
   );
   const panelCount = activePanels(visibleKeys).length;
   const panelHeight = useMemo(() => {
@@ -124,6 +127,10 @@ export function MetricsChart({
   const height = chartHeight(Math.max(1, panelCount), panelHeight);
 
   pointCountRef.current = points.length;
+
+  useEffect(() => {
+    if (!currency && activePanel === "money") setActivePanel("tickets");
+  }, [activePanel, currency]);
 
   const handleZoom = useCallback(() => {
     const chart = chartRef.current;
@@ -263,82 +270,81 @@ export function MetricsChart({
       className={`rounded-2xl border border-slate-200 bg-white ${fullscreen ? "overflow-auto p-5" : ""}`}
     >
       <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-4 sm:px-6">
-        <div role="group" aria-label="Что показывать на графике" className="flex flex-wrap gap-2">
-          {SERIES_ORDER.map((key) => {
-            const meta = SERIES[key];
-            const reason = unavailable[key] ?? (cumulative && !isAdditive(key) ? "Покупателей нельзя копить: один гость считается заново в каждом периоде" : undefined);
-            const on = !hidden.has(key) && !reason;
-            return (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={on}
-                disabled={reason !== undefined}
-                title={reason ?? meta.hint}
-                onClick={() => toggleSeries(key)}
-                className={[
-                  "inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500",
-                  on ? "border-slate-300 bg-white text-slate-800 hover:bg-slate-50" : "border-slate-200 bg-slate-50 text-slate-400 hover:text-slate-600",
-                  reason !== undefined ? "cursor-not-allowed opacity-50" : "",
-                ].join(" ")}
-              >
-                <span
-                  aria-hidden="true"
-                  className="inline-block w-4 border-t-[3px]"
-                  style={{ borderColor: on ? meta.color : "#cbd5e1", borderTopStyle: meta.dashed ? "dashed" : "solid" }}
-                />
-                {meta.label}
-              </button>
-            );
-          })}
-        </div>
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div role="tablist" aria-label="Сюжет графика" className="flex min-h-11 max-w-full overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-1">
+            {PANELS.map((panel) => {
+              const disabled = panel === "money" && !currency;
+              const selected = panel === activePanel;
+              return (
+                <button
+                  key={panel}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  disabled={disabled}
+                  onClick={() => setActivePanel(panel)}
+                  className={`min-h-11 whitespace-nowrap rounded-lg px-3 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-40 ${selected ? "bg-white text-indigo-700 shadow-sm ring-1 ring-slate-200" : "text-slate-600 hover:text-slate-900"}`}
+                >
+                  {panel === "tickets" ? "Продажи" : PANEL_TITLES[panel]}
+                </button>
+              );
+            })}
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <ToggleButton
-            pressed={cumulative}
-            onClick={() => setCumulative((value) => !value)}
-            title="Показывать нарастающий итог с начала периода"
-          >
-            Накопительно
-          </ToggleButton>
-          <ToggleButton
-            pressed={compare && !compareDisabledReason}
-            disabled={compareDisabledReason !== null}
-            title={compareDisabledReason ?? "Наложить такой же по длине период, который был перед выбранным"}
-            onClick={() => onCompareChange(!compare)}
-          >
-            Сравнить с прошлым периодом{compare && compareLoading ? "…" : ""}
-          </ToggleButton>
-          {smoothAvailable ? (
+          <div className="flex flex-wrap items-center gap-2">
             <ToggleButton
-              pressed={smoothOn}
-              disabled={cumulative}
-              title={`Скользящее среднее за ${SMOOTHING_WINDOW} дней убирает шум будней и выходных`}
-              onClick={() => setSmooth((value) => !value)}
+              pressed={compare && !compareDisabledReason}
+              disabled={compareDisabledReason !== null}
+              title={compareDisabledReason ?? "Наложить такой же по длине период, который был перед выбранным"}
+              onClick={() => onCompareChange(!compare)}
             >
-              Среднее за {SMOOTHING_WINDOW} дн.
+              Сравнить с прошлым периодом{compare && compareLoading ? "…" : ""}
             </ToggleButton>
-          ) : null}
 
-          <span className="mx-1 hidden h-6 w-px bg-slate-200 sm:block" aria-hidden="true" />
-
-          <ActionButton onClick={resetZoom} disabled={zoomed === null} title="Показать весь выбранный период">
-            Сбросить масштаб
-          </ActionButton>
-          {zoomed ? (
-            <ActionButton
-              onClick={applyZoomToPage}
-              title="Сделать видимый отрезок периодом всей страницы: цифры и таблицы пересчитаются"
-            >
-              Применить ко всей странице
-            </ActionButton>
-          ) : null}
-          <ActionButton onClick={downloadPng} disabled={nothingVisible} title="Скачать картинку графика">
-            PNG
-          </ActionButton>
-          <ActionButton onClick={toggleFullscreen} title="Открыть график на весь экран">
-            {fullscreen ? "Выйти из полного экрана" : "На весь экран"}
-          </ActionButton>
+            <details className="group relative">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 [&::-webkit-details-marker]:hidden">
+                Настроить график
+                <svg aria-hidden="true" className="h-4 w-4 transition group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m8 10 4 4 4-4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              </summary>
+              <div className="mt-2 grid w-full gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 shadow-lg sm:absolute sm:right-0 sm:z-30 sm:w-[32rem]">
+                <div role="group" aria-label="Серии выбранного графика" className="flex flex-wrap gap-2">
+                  {SERIES_ORDER.filter((key) => SERIES[key].panel === activePanel).map((key) => {
+                    const meta = SERIES[key];
+                    const reason = unavailable[key] ?? (cumulative && !isAdditive(key) ? "Покупателей нельзя копить: один гость считается заново в каждом периоде" : undefined);
+                    const on = !hidden.has(key) && !reason;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-pressed={on}
+                        disabled={reason !== undefined}
+                        title={reason ?? meta.hint}
+                        onClick={() => toggleSeries(key)}
+                        className={`inline-flex min-h-11 items-center gap-2 rounded-xl border px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${on ? "border-slate-300 bg-white text-slate-800" : "border-slate-200 bg-slate-100 text-slate-500"} ${reason ? "cursor-not-allowed opacity-50" : ""}`}
+                      >
+                        <span aria-hidden="true" className="inline-block w-4 border-t-[3px]" style={{ borderColor: on ? meta.color : "#cbd5e1", borderTopStyle: meta.dashed ? "dashed" : "solid" }} />
+                        {meta.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <ToggleButton pressed={cumulative} onClick={() => setCumulative((value) => !value)} title="Показывать нарастающий итог с начала периода">
+                    Накопительно
+                  </ToggleButton>
+                  {smoothAvailable ? (
+                    <ToggleButton pressed={smoothOn} disabled={cumulative} title={`Скользящее среднее за ${SMOOTHING_WINDOW} дней убирает шум будней и выходных`} onClick={() => setSmooth((value) => !value)}>
+                      Среднее за {SMOOTHING_WINDOW} дн.
+                    </ToggleButton>
+                  ) : null}
+                  <ActionButton onClick={resetZoom} disabled={zoomed === null} title="Показать весь выбранный период">Сбросить масштаб</ActionButton>
+                  {zoomed ? <ActionButton onClick={applyZoomToPage}>Применить период</ActionButton> : null}
+                  <ActionButton onClick={downloadPng} disabled={nothingVisible}>Скачать PNG</ActionButton>
+                  <ActionButton onClick={toggleFullscreen}>{fullscreen ? "Выйти из полного экрана" : "На весь экран"}</ActionButton>
+                </div>
+              </div>
+            </details>
+          </div>
         </div>
       </div>
 
@@ -356,7 +362,7 @@ export function MetricsChart({
             </p>
           ) : null}
         </div>
-        <p className="px-2 pb-1 pt-2 text-xs leading-5 text-slate-500">
+        <p className="hidden px-2 pb-1 pt-2 text-xs leading-5 text-slate-500 sm:block">
           Ctrl + колесо мыши (на тачпаде — щипок) меняет масштаб, перетаскивание сдвигает период, значок лупы в углу выделяет область.
           Серый фон — период ещё не закончился.
         </p>

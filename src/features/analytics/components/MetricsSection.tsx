@@ -14,11 +14,11 @@ import { MetricKey, alignPrevious, buildPoints, pickRegistrationCell, pickTicket
 import { DateRange, REPORT_START_DATE, previousRange } from "../period";
 import { useAppMetricsRegistrations, useAppMetricsTickets } from "../hooks";
 import { AnalyticsCountry, AppMetricsGroupBy, AppMetricsQuery } from "../types";
-import { CouponsSection } from "./CouponsSection";
 import { ErrorBanner } from "./error-banner";
 import { Segmented } from "./Segmented";
 import { MetricsChart } from "./MetricsChart";
-import { RegistrationsTable, TicketsTable } from "./MetricsTables";
+import { MetricInfoPopover } from "./MetricInfoPopover";
+import { PeriodsTables } from "./MetricsTables";
 
 type MetricsSectionProps = {
   country: AnalyticsCountry;
@@ -55,8 +55,11 @@ function KpiTile({
   className?: string;
 }) {
   return (
-    <div className={`min-w-0 bg-white px-4 py-4 sm:px-5 sm:py-5 ${className}`} title={title}>
-      <p className="text-sm font-medium text-slate-600">{label}</p>
+    <div className={`min-w-0 bg-white px-4 py-4 sm:px-5 sm:py-5 ${className}`}>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm font-medium text-slate-600">{label}</p>
+        {title ? <MetricInfoPopover label={label}>{title}</MetricInfoPopover> : null}
+      </div>
       {loading ? (
         <>
           <Skeleton className="mt-2 h-8 w-24" />
@@ -143,7 +146,7 @@ export function MetricsSection({ country, range, groupBy, onGroupByChange, onApp
     current === undefined || before === undefined ? null : formatDelta(current, before);
 
   const rangeText = `${formatFullDate(range.start)} – ${formatFullDate(range.end)}`;
-  const summary = `Регистрации, билеты и выручка ${GROUP_TITLES[groupBy]}, ${COUNTRY_TITLES[country]}, ${rangeText}`;
+  const summary = `Регистрации, билеты и сумма заказов ${GROUP_TITLES[groupBy]}, ${COUNTRY_TITLES[country]}, ${rangeText}`;
   const fileStem = `metrics-${country}-${groupBy}-${range.start}-${range.end}`;
   const hasData = points.length > 0;
 
@@ -172,7 +175,7 @@ export function MetricsSection({ country, range, groupBy, onGroupByChange, onApp
               type="button"
               onClick={reload}
               disabled={anyLoading}
-              className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               <svg aria-hidden="true" className={`h-4 w-4 ${anyLoading ? "animate-spin" : ""}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
                 <path d="M20 11a8 8 0 10-2.34 5.66" strokeLinecap="round" />
@@ -199,7 +202,7 @@ export function MetricsSection({ country, range, groupBy, onGroupByChange, onApp
         <div className="grid grid-cols-2 gap-px border-b border-slate-100 bg-slate-100 sm:grid-cols-3 xl:grid-cols-5">
           <KpiTile
             loading={firstLoad}
-            label="Верные регистрации"
+            label="Целевые регистрации"
             value={regTotals ? formatNumber(regTotals.valid) : "—"}
             delta={delta(regTotals?.valid, previousRegTotals?.valid)}
             hint={regTotals ? `из ${formatNumber(regTotals.registrations)} всего · исключено ${formatNumber(regTotals.excluded)}` : undefined}
@@ -207,10 +210,10 @@ export function MetricsSection({ country, range, groupBy, onGroupByChange, onApp
           />
           <KpiTile
             loading={firstLoad}
-            label="Вернулись"
+            label="Повторно активировались"
             value={regTotals && !noActivity ? formatNumber(regTotals.returned) : "—"}
-            hint={regTotals && !noActivity ? `${formatPercent(regTotals.returned, regTotals.valid)} от верных` : undefined}
-            title="Верные регистрации, после которых было событие в приложении в любой день позже дня регистрации"
+            hint={regTotals && !noActivity ? `${formatPercent(regTotals.returned, regTotals.valid)} от целевых` : undefined}
+            title="Целевые регистрации, после которых было событие в приложении в любой день позже дня регистрации"
           />
           <KpiTile
             loading={firstLoad}
@@ -261,9 +264,11 @@ export function MetricsSection({ country, range, groupBy, onGroupByChange, onApp
         )}
       </article>
 
-      <RegistrationsTable data={registrationsData} country={country} loading={registrations.loading} stale={registrations.stale} failed={registrations.error !== null} />
-      <TicketsTable data={ticketsData} country={country} loading={tickets.loading} stale={tickets.stale} failed={tickets.error !== null} />
-      <CouponsSection country={country} range={range} groupBy={groupBy} onGroupByChange={onGroupByChange} />
+      <PeriodsTables
+        country={country}
+        registrations={{ data: registrationsData, loading: registrations.loading, stale: registrations.stale, failed: registrations.error !== null }}
+        tickets={{ data: ticketsData, loading: tickets.loading, stale: tickets.stale, failed: tickets.error !== null }}
+      />
     </div>
   );
 }

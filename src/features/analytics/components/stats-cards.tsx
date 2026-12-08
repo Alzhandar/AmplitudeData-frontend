@@ -54,16 +54,21 @@ function MetricCard({ label, value, hint, icon, tone, loading }: MetricCardProps
 
 export function StatsCards({ stats, loading }: StatsCardsProps) {
   const total = stats?.unique_users_total ?? 0;
-  const matchedEvents = stats?.matched_visit_records ?? 0;
-  const eventTotal = stats?.visit_records_total ?? 0;
+  const identified = stats?.identified_users_total ?? stats?.users_with_phone ?? 0;
+  const matchedUsers = stats?.users_with_any_matched_event ?? stats?.in_location_users ?? 0;
+  const unmatchedUsers = stats?.users_without_any_matched_event ?? stats?.not_in_location_users ?? 0;
   const window = stats?.window_hours ?? 24;
+  const matchedEvents = stats?.matched_app_events ?? stats?.matched_visit_records ?? 0;
+  const appEvents = stats?.app_events_total ?? 0;
+  const bigdataVisits = stats?.bigdata_visits_total ?? stats?.visit_records_total ?? 0;
 
   return (
-    <section aria-label="Ключевые показатели активности" aria-busy={loading} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <section aria-label="Ключевые показатели активности" aria-busy={loading} className="space-y-3">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <MetricCard
         label="Активные пользователи"
         value={stats?.unique_users_total ?? null}
-        hint="Уникальные пользователи за выбранный период"
+        hint="Оценка по телефону, user ID или устройству без телефона"
         tone="indigo"
         loading={loading}
         icon={
@@ -73,9 +78,9 @@ export function StatsCards({ stats, loading }: StatsCardsProps) {
         }
       />
       <MetricCard
-        label="Идентифицированы"
-        value={stats?.users_with_phone ?? null}
-        hint={stats ? `${percent(stats.users_with_phone, total)} активных пользователей имеют телефон` : "Пользователи, связанные с номером телефона"}
+        label="Идентифицированы по телефону"
+        value={stats ? identified : null}
+        hint={stats ? `${percent(identified, total)} активных пользователей` : "Пользователи, связанные с номером телефона"}
         tone="emerald"
         loading={loading}
         icon={
@@ -85,9 +90,9 @@ export function StatsCards({ stats, loading }: StatsCardsProps) {
         }
       />
       <MetricCard
-        label="Есть подтверждённый визит"
-        value={stats?.in_location_users ?? null}
-        hint={stats ? `${percent(matchedEvents, eventTotal)} событий совпали с визитом в окне ±${window} ч` : "Совпадение активности приложения с визитом"}
+        label="Есть совпавший визит"
+        value={stats ? matchedUsers : null}
+        hint={stats ? `${percent(matchedUsers, identified)} пользователей с телефоном · окно ±${window} ч` : "Есть хотя бы одно событие рядом с визитом"}
         tone="amber"
         loading={loading}
         icon={
@@ -98,9 +103,9 @@ export function StatsCards({ stats, loading }: StatsCardsProps) {
         }
       />
       <MetricCard
-        label="Без подтверждённого визита"
-        value={stats?.not_in_location_users ?? null}
-        hint={stats ? `${percent(stats.not_in_location_users, total)} активных пользователей` : "Для активности не найдено совпадение с визитом"}
+        label="Без совпавшего визита"
+        value={stats ? unmatchedUsers : null}
+        hint={stats ? `${percent(unmatchedUsers, identified)} пользователей с телефоном` : "Для активности не найдено совпадение с визитом"}
         tone="slate"
         loading={loading}
         icon={
@@ -109,6 +114,16 @@ export function StatsCards({ stats, loading }: StatsCardsProps) {
           </svg>
         }
       />
+      </div>
+      {!loading && stats ? (
+        <div className="flex flex-wrap gap-x-6 gap-y-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
+          <p>
+            События приложения возле визита: <strong className="font-semibold text-slate-900">{matchedEvents.toLocaleString("ru-RU")} из {appEvents.toLocaleString("ru-RU")}</strong>
+            {appEvents > 0 ? ` (${percent(matchedEvents, appEvents)})` : ""}
+          </p>
+          <p>Визиты BigData: <strong className="font-semibold text-slate-900">{bigdataVisits.toLocaleString("ru-RU")}</strong></p>
+        </div>
+      ) : null}
     </section>
   );
 }
