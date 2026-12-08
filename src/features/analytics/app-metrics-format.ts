@@ -5,6 +5,9 @@ const MONTHS = [
   "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь",
 ];
 
+const WEEKDAYS = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
+const SHORT_MONTHS = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+
 const CURRENCY_LABELS: Record<string, string> = { KZT: "₸", UZS: "сум" };
 
 type IsoParts = { year: number; month: number; day: number };
@@ -20,9 +23,12 @@ export function formatNumber(value: number): string {
   return Math.round(value).toLocaleString("ru-RU");
 }
 
+export function currencyLabel(currency: string): string {
+  return CURRENCY_LABELS[currency] ?? currency;
+}
+
 export function formatMoney(value: number, currency: string): string {
-  const label = CURRENCY_LABELS[currency] ?? currency;
-  return `${formatNumber(value)} ${label}`.trim();
+  return `${formatNumber(value)} ${currencyLabel(currency)}`.trim();
 }
 
 export function formatPercent(part: number, total: number): string {
@@ -31,9 +37,16 @@ export function formatPercent(part: number, total: number): string {
   return `${percent.toFixed(percent >= 10 ? 0 : 1).replace(".", ",")}%`;
 }
 
-/** Подпись периода: неделя «28.09 – 04.10» (год отдельно), месяц «Ноябрь». */
+function weekday(parts: IsoParts): string {
+  return WEEKDAYS[new Date(Date.UTC(parts.year, parts.month - 1, parts.day)).getUTCDay()];
+}
+
+/** Подпись периода: день «пн, 28.09», неделя «28.09 – 04.10» (год отдельно), месяц «Ноябрь». */
 export function formatPeriod(start: string, end: string, groupBy: AppMetricsGroupBy): { main: string; year: string } {
   const s = parseIso(start);
+  if (groupBy === "day") {
+    return { main: `${weekday(s)}, ${pad(s.day)}.${pad(s.month)}`, year: String(s.year) };
+  }
   if (groupBy === "month") {
     return { main: MONTHS[s.month - 1], year: String(s.year) };
   }
@@ -42,6 +55,28 @@ export function formatPeriod(start: string, end: string, groupBy: AppMetricsGrou
     main: `${pad(s.day)}.${pad(s.month)} – ${pad(e.day)}.${pad(e.month)}`,
     year: s.year === e.year ? String(s.year) : `${s.year}–${e.year}`,
   };
+}
+
+/** Короткая подпись на оси графика: «25.11», «ноя 2026». */
+export function formatAxisLabel(start: string, groupBy: AppMetricsGroupBy): string {
+  const s = parseIso(start);
+  if (groupBy === "month") return `${SHORT_MONTHS[s.month - 1]} ${s.year}`;
+  return `${pad(s.day)}.${pad(s.month)}`;
+}
+
+/** «25.11.2026» */
+export function formatFullDate(iso: string): string {
+  const { year, month, day } = parseIso(iso);
+  return `${pad(day)}.${pad(month)}.${year}`;
+}
+
+/** Процентное изменение «+12%»; null, если сравнивать не с чем. */
+export function formatDelta(current: number, previous: number): string | null {
+  if (previous <= 0) return null;
+  const change = ((current - previous) / previous) * 100;
+  const rounded = Math.abs(change) >= 10 ? Math.round(change) : Math.round(change * 10) / 10;
+  const text = String(rounded).replace(".", ",");
+  return `${rounded > 0 ? "+" : ""}${text}%`;
 }
 
 export function formatPeriodPlain(start: string, end: string, groupBy: AppMetricsGroupBy): string {

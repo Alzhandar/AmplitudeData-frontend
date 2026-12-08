@@ -2,10 +2,10 @@
 
 import { type ReactNode, useCallback, useRef, useState } from "react";
 
-import { AppMetricsBlock } from "@/features/analytics/components/AppMetricsBlock";
 import { ErrorBanner } from "@/features/analytics/components/error-banner";
 import { FiltersBar } from "@/features/analytics/components/filters-bar";
-import { RegistrationsBlock } from "@/features/analytics/components/RegistrationsBlock";
+import { GlobalFilters } from "@/features/analytics/components/GlobalFilters";
+import { MetricsSection } from "@/features/analytics/components/MetricsSection";
 import { StatsCards } from "@/features/analytics/components/stats-cards";
 import { ActivityTable } from "@/features/analytics/components/activity-table";
 import { UserHistoryPanel } from "@/features/analytics/components/user-history-panel";
@@ -13,7 +13,8 @@ import { useAuthGuard } from "@/features/auth/use-auth-guard";
 import { AppShell } from "@/features/navigation/components/app-shell";
 import { useAnalyticsDashboard } from "@/features/analytics/hooks";
 import { AuthLoadingScreen } from "@/features/common/components/AuthLoadingScreen";
-import { DailyActivityItem } from "@/features/analytics/types";
+import { DateRange, presetRange, suggestGroupBy } from "@/features/analytics/period";
+import { AnalyticsCountry, AppMetricsGroupBy, DailyActivityItem } from "@/features/analytics/types";
 import { analyticsApi } from "@/features/analytics/api";
 import { getTodayIsoDate } from "@/features/common/utils/date";
 import { getNetworkErrorMessage } from "@/features/common/api-error";
@@ -44,20 +45,27 @@ function SectionHeading({ id, eyebrow, title, description, icon }: { id: string;
 export default function Home() {
   const { ready, authenticated, hasPageAccess, profile, allowedPages, logout } = useAuthGuard("analytics");
 
-  // Compute today inside component so the date updates if the page stays open past midnight
-  const [startDate, setStartDate] = useState(getTodayIsoDate);
-  const [endDate, setEndDate] = useState(getTodayIsoDate);
+  // One country, period and chart step drive every block on the page.
+  const [country, setCountry] = useState<AnalyticsCountry>("kz");
+  const [range, setRange] = useState<DateRange>(() => presetRange("30d", getTodayIsoDate()));
+  const [groupBy, setGroupBy] = useState<AppMetricsGroupBy>(() => suggestGroupBy(presetRange("30d", getTodayIsoDate())));
   const [windowHours, setWindowHours] = useState<6 | 24>(24);
 
   const { activity, stats, loading, error, lastUpdatedAt, reload } = useAnalyticsDashboard(
-    startDate,
-    endDate,
+    range.start,
+    range.end,
     windowHours,
     authenticated,
   );
 
   // Activity table pagination & selection
   const [currentPage, setCurrentPage] = useState(1);
+
+  function handleRangeChange(next: DateRange) {
+    setRange(next);
+    setGroupBy(suggestGroupBy(next));
+    setCurrentPage(1);
+  }
   const [selectedRow, setSelectedRow] = useState<DailyActivityItem | null>(null);
   const [historyRows, setHistoryRows] = useState<DailyActivityItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -130,13 +138,21 @@ export default function Home() {
       allowedPages={allowedPages}
       onLogout={logout}
     >
-      <div className="mx-auto w-full max-w-[1600px] space-y-10">
+      <div className="mx-auto w-full max-w-[1600px] space-y-8">
+        <GlobalFilters
+          country={country}
+          onCountryChange={setCountry}
+          range={range}
+          onRangeChange={handleRangeChange}
+          today={getTodayIsoDate()}
+        />
+
         <section aria-labelledby="product-analytics-title" className="space-y-5">
           <SectionHeading
             id="product-analytics-title"
             eyebrow="Avatariya app"
             title="Регистрации и продажи билетов"
-            description="Долгосрочная динамика мобильного приложения по Казахстану и Узбекистану. Переключайте недели и месяцы, не теряя контекст."
+            description="Страна, период и шаг выбираются сверху и действуют на всю страницу. На графике можно приблизить любой отрезок и сделать его периодом страницы."
             icon={
               <svg aria-hidden="true" className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="1.8">
                 <path d="M4 16l5-5 4 4 7-8" strokeLinecap="round" strokeLinejoin="round" />
@@ -144,8 +160,7 @@ export default function Home() {
               </svg>
             }
           />
-          <AppMetricsBlock />
-          <RegistrationsBlock />
+          <MetricsSection country={country} range={range} groupBy={groupBy} onGroupByChange={setGroupBy} onApplyRange={handleRangeChange} />
         </section>
 
         <section aria-labelledby="operational-analytics-title" className="space-y-5">
@@ -153,7 +168,7 @@ export default function Home() {
             id="operational-analytics-title"
             eyebrow="Оперативная аналитика"
             title="Активность и подтверждённые визиты"
-            description="Выберите период для сводных показателей. Детализация ниже показывает последний день периода — это отмечено прямо в таблице."
+            description="Сводные показатели за выбранный период по всем странам вместе: выбор страны на них пока не влияет. Детализация ниже показывает последний день периода — это отмечено прямо в таблице."
             icon={
               <svg aria-hidden="true" className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="1.8">
                 <path d="M4 19V9m5 10V5m5 14v-7m5 7V3" strokeLinecap="round" />
@@ -162,9 +177,6 @@ export default function Home() {
           />
 
           <FiltersBar
-            startDate={startDate}
-            endDate={endDate}
-            onRangeChange={(s, e) => { setStartDate(s); setEndDate(e); setCurrentPage(1); }}
             windowHours={windowHours}
             onWindowHoursChange={setWindowHours}
             loading={loading}
@@ -176,7 +188,6 @@ export default function Home() {
           {error ? <ErrorBanner message={error} /> : null}
 
           <StatsCards stats={stats} loading={loading} />
-
         </section>
 
         <section aria-labelledby="activity-details-title" className="space-y-5">
@@ -197,9 +208,9 @@ export default function Home() {
             loading={loading}
             currentPage={currentPage}
             pageSize={PAGE_SIZE}
-            activityDate={endDate}
-            rangeStart={startDate}
-            rangeEnd={endDate}
+            activityDate={range.end}
+            rangeStart={range.start}
+            rangeEnd={range.end}
             onPageChange={setCurrentPage}
             onSelectRow={handleSelectRow}
             selectedRowKey={selectedRow ? buildRowKey(selectedRow) : null}

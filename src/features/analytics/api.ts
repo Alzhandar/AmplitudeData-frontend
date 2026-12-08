@@ -1,10 +1,10 @@
 import { apiClient } from "@/features/common/api-client";
 import {
-  AppMetricsGroupBy,
+  AppMetricsCoupons,
+  AppMetricsQuery,
   AppMetricsRegistrations,
   AppMetricsTickets,
   DailyActivityItem,
-  MobileRegistrationsStats,
   PresenceStats,
 } from "./types";
 
@@ -39,28 +39,36 @@ export const analyticsApi = {
     );
   },
 
-  getMobileRegistrationsStats(startDate: string, endDate: string, signal?: AbortSignal): Promise<MobileRegistrationsStats> {
-    const year = new Date(startDate).getFullYear();
-    return apiClient.get<MobileRegistrationsStats>(
-      "/amplitude/mobile-registrations-stats/",
-      { year, start_date: startDate, end_date: endDate },
-      signal,
-    );
-  },
-
-  getAppMetricsRegistrations(groupBy: AppMetricsGroupBy, refresh = false, signal?: AbortSignal): Promise<AppMetricsRegistrations> {
+  getAppMetricsRegistrations(query: AppMetricsQuery, refresh = false, signal?: AbortSignal): Promise<AppMetricsRegistrations> {
     return apiClient.get<AppMetricsRegistrations>(
       "/amplitude/app-metrics/registrations/",
-      { group_by: groupBy, ...(refresh ? { refresh: 1 } : {}) },
+      appMetricsParams(query, refresh),
       signal,
     );
   },
 
-  getAppMetricsTickets(groupBy: AppMetricsGroupBy, refresh = false, signal?: AbortSignal): Promise<AppMetricsTickets> {
+  getAppMetricsTickets(query: AppMetricsQuery, refresh = false, signal?: AbortSignal): Promise<AppMetricsTickets> {
     return apiClient.get<AppMetricsTickets>(
       "/amplitude/app-metrics/tickets/",
-      { group_by: groupBy, ...(refresh ? { refresh: 1 } : {}) },
+      appMetricsParams(query, refresh),
+      signal,
+    );
+  },
+
+  getAppMetricsCoupons(query: AppMetricsQuery, refresh = false, signal?: AbortSignal): Promise<AppMetricsCoupons> {
+    return apiClient.get<AppMetricsCoupons>(
+      "/amplitude/app-metrics/coupons/",
+      appMetricsParams(query, refresh),
       signal,
     );
   },
 };
+
+function appMetricsParams(query: AppMetricsQuery, refresh: boolean): Record<string, string | number> {
+  return {
+    group_by: query.groupBy,
+    start_date: query.startDate,
+    end_date: query.endDate,
+    ...(refresh ? { refresh: 1 } : {}),
+  };
+}

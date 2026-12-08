@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from "react";
 
 import { analyticsApi } from "./api";
 import {
-  AppMetricsGroupBy,
+  AppMetricsCoupons,
+  AppMetricsQuery,
   AppMetricsRegistrations,
   AppMetricsTickets,
   DailyActivityItem,
-  MobileRegistrationsStats,
   PresenceStats,
 } from "./types";
 
@@ -89,75 +89,29 @@ export function useAnalyticsDashboard(startDate: string, endDate: string, window
   return { ...state, reload: () => setReloadKey((value) => value + 1) };
 }
 
-type RegistrationsState = {
-  data: MobileRegistrationsStats | null;
-  loading: boolean;
-  error: string | null;
-};
-
-const initialRegistrationsState: RegistrationsState = {
-  data: null,
-  loading: true,
-  error: null,
-};
-
-export function useMobileRegistrationsStats(
-  startDate: string,
-  endDate: string,
-  enabled: boolean = true,
-) {
-  const [state, setState] = useState<RegistrationsState>(initialRegistrationsState);
-
-  useEffect(() => {
-    if (!enabled) {
-      return;
-    }
-
-    const controller = new AbortController();
-
-    const load = async () => {
-      setState({ data: null, loading: true, error: null });
-
-      try {
-        const data = await analyticsApi.getMobileRegistrationsStats(
-          startDate,
-          endDate,
-          controller.signal,
-        );
-        setState({ data, loading: false, error: null });
-      } catch (error) {
-        if (controller.signal.aborted) {
-          return;
-        }
-        const message = error instanceof Error ? error.message : "Не удалось загрузить данные";
-        setState({ data: null, loading: false, error: message });
-      }
-    };
-
-    void load();
-
-    return () => {
-      controller.abort();
-    };
-  }, [startDate, endDate, enabled]);
-
-  return state;
-}
-
 type AppMetricsState<T> = {
   data: T | null;
+  loadedKey: string | null;
   loading: boolean;
   error: string | null;
 };
 
+const queryKey = (query: AppMetricsQuery) => `${query.groupBy}|${query.startDate}|${query.endDate}`;
+
+/**
+ * Loads one app-metrics resource for a period. While a new period loads, the previous result stays in `data`
+ * (`stale` tells it no longer matches the query), so the chart dims instead of flashing empty.
+ */
 function useAppMetricsResource<T>(
-  fetcher: (groupBy: AppMetricsGroupBy, refresh: boolean, signal: AbortSignal) => Promise<T>,
-  groupBy: AppMetricsGroupBy,
+  fetcher: (query: AppMetricsQuery, refresh: boolean, signal: AbortSignal) => Promise<T>,
+  query: AppMetricsQuery,
   enabled: boolean,
 ) {
-  const [state, setState] = useState<AppMetricsState<T>>({ data: null, loading: false, error: null });
+  const [state, setState] = useState<AppMetricsState<T>>({ data: null, loadedKey: null, loading: false, error: null });
   const [reloadKey, setReloadKey] = useState(0);
   const forceRefreshRef = useRef(false);
+  const { groupBy, startDate, endDate } = query;
+  const key = queryKey(query);
 
   useEffect(() => {
     if (!enabled) {
@@ -169,16 +123,16 @@ function useAppMetricsResource<T>(
     const load = async () => {
       const forceRefresh = forceRefreshRef.current;
       forceRefreshRef.current = false;
-      setState({ data: null, loading: true, error: null });
+      setState((previous) => ({ ...previous, loading: true, error: null }));
       try {
-        const data = await fetcher(groupBy, forceRefresh, controller.signal);
-        setState({ data, loading: false, error: null });
+        const data = await fetcher({ groupBy, startDate, endDate }, forceRefresh, controller.signal);
+        setState({ data, loadedKey: key, loading: false, error: null });
       } catch (error) {
         if (controller.signal.aborted) {
           return;
         }
         const message = error instanceof Error ? error.message : "Не удалось загрузить данные";
-        setState({ data: null, loading: false, error: message });
+        setState({ data: null, loadedKey: null, loading: false, error: message });
       }
     };
 
@@ -187,27 +141,37 @@ function useAppMetricsResource<T>(
     return () => {
       controller.abort();
     };
-  }, [fetcher, groupBy, enabled, reloadKey]);
+  }, [fetcher, groupBy, startDate, endDate, key, enabled, reloadKey]);
 
   return {
-    ...state,
+    data: state.data,
+    error: state.error,
+    loading: enabled && (state.loading || (state.data === null && state.error === null)),
+    stale: state.data !== null && state.loadedKey !== key,
     reload: () => {
       forceRefreshRef.current = true;
-      setReloadKey((key) => key + 1);
+      setReloadKey((value) => value + 1);
     },
   };
 }
 
-const fetchRegistrations = (groupBy: AppMetricsGroupBy, refresh: boolean, signal: AbortSignal): Promise<AppMetricsRegistrations> =>
-  analyticsApi.getAppMetricsRegistrations(groupBy, refresh, signal);
+const fetchRegistrations = (query: AppMetricsQuery, refresh: boolean, signal: AbortSignal): Promise<AppMetricsRegistrations> =>
+  analyticsApi.getAppMetricsRegistrations(query, refresh, signal);
 
-const fetchTickets = (groupBy: AppMetricsGroupBy, refresh: boolean, signal: AbortSignal): Promise<AppMetricsTickets> =>
-  analyticsApi.getAppMetricsTickets(groupBy, refresh, signal);
+const fetchTickets = (query: AppMetricsQuery, refresh: boolean, signal: AbortSignal): Promise<AppMetricsTickets> =>
+  analyticsApi.getAppMetricsTickets(query, refresh, signal);
 
-export function useAppMetricsRegistrations(groupBy: AppMetricsGroupBy, enabled: boolean) {
-  return useAppMetricsResource(fetchRegistrations, groupBy, enabled);
+const fetchCoupons = (query: AppMetricsQuery, refresh: boolean, signal: AbortSignal): Promise<AppMetricsCoupons> =>
+  analyticsApi.getAppMetricsCoupons(query, refresh, signal);
+
+export function useAppMetricsRegistrations(query: AppMetricsQuery, enabled: boolean = true) {
+  return useAppMetricsResource(fetchRegistrations, query, enabled);
 }
 
-export function useAppMetricsTickets(groupBy: AppMetricsGroupBy, enabled: boolean) {
-  return useAppMetricsResource(fetchTickets, groupBy, enabled);
+export function useAppMetricsTickets(query: AppMetricsQuery, enabled: boolean = true) {
+  return useAppMetricsResource(fetchTickets, query, enabled);
+}
+
+export function useAppMetricsCoupons(query: AppMetricsQuery, enabled: boolean = true) {
+  return useAppMetricsResource(fetchCoupons, query, enabled);
 }

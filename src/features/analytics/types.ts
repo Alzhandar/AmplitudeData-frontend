@@ -26,16 +26,9 @@ export type PresenceStats = {
   matched_visit_records: number;
 };
 
-export type MobileRegistrationsStats = {
-  registrations: number;
-  total_users: number;
-  date_from: string;
-  date_to: string;
-  source: string;
-  cached: boolean;
-};
+export type AppMetricsGroupBy = "day" | "week" | "month";
 
-export type AppMetricsGroupBy = "week" | "month";
+export type AnalyticsCountry = "kz" | "uz" | "all";
 
 export type AppMetricsRegistrationCell = {
   registrations: number;
@@ -49,13 +42,17 @@ export type AppMetricsRegistrationRow = {
   period_start: string;
   period_end: string;
   in_progress: boolean;
+  partial: boolean;
   kz: AppMetricsRegistrationCell;
   uz: AppMetricsRegistrationCell;
 };
 
 export type AppMetricsRegistrations = {
   group_by: AppMetricsGroupBy;
+  start_date: string;
+  end_date: string;
   rows: AppMetricsRegistrationRow[];
+  totals: { kz: AppMetricsRegistrationCell; uz: AppMetricsRegistrationCell };
   registrations_synced_at: string | null;
   activity_through: string | null;
 };
@@ -70,13 +67,70 @@ export type AppMetricsTicketRow = {
   period_start: string;
   period_end: string;
   in_progress: boolean;
+  partial: boolean;
   kz: AppMetricsTicketCell;
   uz: AppMetricsTicketCell;
 };
 
 export type AppMetricsTickets = {
   group_by: AppMetricsGroupBy;
+  start_date: string;
+  end_date: string;
   rows: AppMetricsTicketRow[];
+  totals: { kz: AppMetricsTicketCell; uz: AppMetricsTicketCell };
   currencies: { kz: string; uz: string };
   generated_at: string;
+};
+
+export type CouponGroup = {
+  key: string;
+  label: string;
+  default_on: boolean;
+};
+
+export type CouponSale = {
+  id: number;
+  group: string;
+  name: string;
+};
+
+export type CouponCell = {
+  created: number;
+  used: number;
+};
+
+export type CouponRow = {
+  period_start: string;
+  period_end: string;
+  in_progress: boolean;
+  partial: boolean;
+  kz: Record<string, CouponCell>;
+  uz: Record<string, CouponCell>;
+};
+
+export type CouponSaleStats = {
+  created: number;
+  used: number;
+  used_from_created: number;
+  active: number;
+  free: number;
+  expired: number;
+  used_undated: number;
+};
+
+export type AppMetricsCoupons = {
+  group_by: AppMetricsGroupBy;
+  start_date: string;
+  end_date: string;
+  groups: CouponGroup[];
+  sales: CouponSale[];
+  rows: CouponRow[];
+  sale_stats: { kz: Record<string, CouponSaleStats>; uz: Record<string, CouponSaleStats> };
+  generated_at: string;
+};
+
+export type AppMetricsQuery = {
+  groupBy: AppMetricsGroupBy;
+  startDate: string;
+  endDate: string;
 };
