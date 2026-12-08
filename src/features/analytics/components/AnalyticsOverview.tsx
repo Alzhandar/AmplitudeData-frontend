@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode, useMemo, useState } from "react";
+import { KeyboardEvent, PointerEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import { Skeleton } from "@/features/common/components/ui/Skeleton";
 import {
@@ -9,10 +9,11 @@ import {
   formatMoney,
   formatNumber,
   formatPercent,
+  formatPeriod,
   formatShortDateTime,
 } from "../app-metrics-format";
 import { useAppMetricsRegistrations, useAppMetricsTickets } from "../hooks";
-import { buildPoints, pickRegistrationCell, pickTicketCell } from "../metrics-data";
+import { ChartPoint, buildPoints, pickRegistrationCell, pickTicketCell } from "../metrics-data";
 import { DateRange, REPORT_START_DATE, previousRange } from "../period";
 import { AnalyticsCountry, AppMetricsGroupBy, AppMetricsQuery } from "../types";
 import { ErrorBanner } from "./error-banner";
@@ -67,58 +68,159 @@ function Insight({ children }: { children: ReactNode }) {
   );
 }
 
-function TrendChart({ values, labels, color, label }: { values: number[]; labels: string[]; color: string; label: string }) {
-  if (values.length === 0) return <p className="px-5 py-16 text-center text-sm text-slate-500">За выбранный период данных нет.</p>;
-  const width = 800;
-  const height = 260;
-  const left = 46;
-  const right = 16;
-  const top = 20;
-  const bottom = 42;
+const CHART_HEIGHT = 260;
+const CHART_LEFT = 52;
+const CHART_RIGHT = 16;
+const CHART_TOP = 16;
+const CHART_BOTTOM = 36;
+const DOTS_LIMIT = 45;
+
+function useElementWidth<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
+
+function TrendChart({
+  points,
+  values,
+  groupBy,
+  color,
+  label,
+  formatValue,
+}: {
+  points: ChartPoint[];
+  values: number[];
+  groupBy: AppMetricsGroupBy;
+  color: string;
+  label: string;
+  formatValue: (value: number) => string;
+}) {
+  const [wrapRef, width] = useElementWidth<HTMLDivElement>();
+  const [active, setActive] = useState<number | null>(null);
+  const count = values.length;
+  const innerWidth = Math.max(1, width - CHART_LEFT - CHART_RIGHT);
   const max = Math.max(...values, 1);
-  const x = (index: number) => left + (index / Math.max(1, values.length - 1)) * (width - left - right);
-  const y = (value: number) => top + (1 - value / max) * (height - top - bottom);
-  const path = values.map((value, index) => `${index === 0 ? "M" : "L"}${x(index).toFixed(1)},${y(value).toFixed(1)}`).join(" ");
-  const area = `${path} L${x(values.length - 1).toFixed(1)},${height - bottom} L${x(0).toFixed(1)},${height - bottom} Z`;
-  const tickIndexes = [...new Set([0, Math.floor((values.length - 1) / 2), values.length - 1])];
+  const x = (index: number) => CHART_LEFT + (count <= 1 ? innerWidth / 2 : (index / (count - 1)) * innerWidth);
+  const y = (value: number) => CHART_TOP + (1 - value / max) * (CHART_HEIGHT - CHART_TOP - CHART_BOTTOM);
+  const baseline = CHART_HEIGHT - CHART_BOTTOM;
+
+  function indexAt(event: PointerEvent<SVGSVGElement>): number {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const ratio = (event.clientX - rect.left - CHART_LEFT) / innerWidth;
+    return Math.min(count - 1, Math.max(0, Math.round(ratio * (count - 1))));
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const last = count - 1;
+    if (event.key === "ArrowLeft") setActive((current) => Math.max(0, (current ?? last) - 1));
+    else if (event.key === "ArrowRight") setActive((current) => Math.min(last, (current ?? -1) + 1));
+    else if (event.key === "Home") setActive(0);
+    else if (event.key === "End") setActive(last);
+    else if (event.key === "Escape") setActive(null);
+    else return;
+    event.preventDefault();
+  }
+
+  const linePath = values.map((value, index) => `${index === 0 ? "M" : "L"}${x(index).toFixed(1)},${y(value).toFixed(1)}`).join(" ");
+  const activePoint = active !== null ? points[active] : null;
+  const activeValue = active !== null ? values[active] : null;
+  const period = activePoint ? formatPeriod(activePoint.start, activePoint.end, groupBy) : null;
+  const tipLeft = active !== null ? Math.min(Math.max(x(active), 84), Math.max(84, width - 84)) : 0;
+  const tickIndexes = [...new Set([0, Math.floor((count - 1) / 2), count - 1])];
 
   return (
-    <div className="overflow-hidden px-2 pb-2 sm:px-5">
-      <svg role="img" aria-label={`${label}: динамика за выбранный период`} viewBox={`0 0 ${width} ${height}`} className="h-auto min-h-[220px] w-full">
-        <defs>
-          <linearGradient id="overview-area" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0" stopColor={color} stopOpacity="0.22" />
-            <stop offset="1" stopColor={color} stopOpacity="0.02" />
-          </linearGradient>
-        </defs>
-        {[0, 0.5, 1].map((ratio) => {
-          const gridY = top + ratio * (height - top - bottom);
-          const gridValue = Math.round(max * (1 - ratio));
-          return (
-            <g key={ratio}>
-              <line x1={left} x2={width - right} y1={gridY} y2={gridY} stroke="#e2e8f0" />
-              <text x={left - 8} y={gridY + 4} textAnchor="end" fontSize="12" fill="#64748b">{formatNumber(gridValue)}</text>
-            </g>
-          );
-        })}
-        <path d={area} fill="url(#overview-area)" />
-        <path d={path} fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-        {values.map((value, index) => (
-          <circle key={index} cx={x(index)} cy={y(value)} r="3" fill="#fff" stroke={color} strokeWidth="2">
-            <title>{`${labels[index]}: ${formatNumber(value)}`}</title>
-          </circle>
-        ))}
-        {tickIndexes.map((index) => (
-          <text key={index} x={x(index)} y={height - 14} textAnchor={index === 0 ? "start" : index === values.length - 1 ? "end" : "middle"} fontSize="12" fill="#64748b">
-            {labels[index]}
-          </text>
-        ))}
-      </svg>
+    <div className="px-2 pb-3 sm:px-5">
+      <div
+        ref={wrapRef}
+        tabIndex={count > 0 ? 0 : -1}
+        role="group"
+        aria-label={`${label}: график за период. Наведите курсор или используйте стрелки, чтобы увидеть значение по периодам`}
+        onKeyDown={onKeyDown}
+        onBlur={() => setActive(null)}
+        className="relative rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        style={{ height: CHART_HEIGHT }}
+      >
+        {count === 0 ? (
+          <p className="px-5 py-16 text-center text-sm text-slate-500">За выбранный период данных нет.</p>
+        ) : width > 0 ? (
+          <svg
+            role="img"
+            aria-label={`${label}: динамика за выбранный период`}
+            width={width}
+            height={CHART_HEIGHT}
+            viewBox={`0 0 ${width} ${CHART_HEIGHT}`}
+            style={{ touchAction: "pan-y" }}
+            onPointerMove={(event) => setActive(indexAt(event))}
+            onPointerDown={(event) => setActive(indexAt(event))}
+            onPointerLeave={(event) => {
+              if (event.pointerType === "mouse") setActive(null);
+            }}
+          >
+            <defs>
+              <linearGradient id="overview-area" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0" stopColor={color} stopOpacity="0.22" />
+                <stop offset="1" stopColor={color} stopOpacity="0.02" />
+              </linearGradient>
+            </defs>
+            {[0, 0.5, 1].map((ratio) => {
+              const gridY = CHART_TOP + ratio * (baseline - CHART_TOP);
+              return (
+                <g key={ratio}>
+                  <line x1={CHART_LEFT} x2={width - CHART_RIGHT} y1={gridY} y2={gridY} stroke="#e2e8f0" />
+                  <text x={CHART_LEFT - 8} y={gridY + 4} textAnchor="end" fontSize="12" fill="#64748b">{formatNumber(Math.round(max * (1 - ratio)))}</text>
+                </g>
+              );
+            })}
+            <path d={`${linePath} L${x(count - 1).toFixed(1)},${baseline} L${x(0).toFixed(1)},${baseline} Z`} fill="url(#overview-area)" />
+            <path d={linePath} fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+            {count <= DOTS_LIMIT
+              ? values.map((value, index) => <circle key={index} cx={x(index)} cy={y(value)} r="3" fill="#fff" stroke={color} strokeWidth="2" pointerEvents="none" />)
+              : null}
+            {tickIndexes.map((index) => (
+              <text key={index} x={x(index)} y={CHART_HEIGHT - 12} textAnchor={index === 0 ? "start" : index === count - 1 ? "end" : "middle"} fontSize="12" fill="#64748b">
+                {formatAxisLabel(points[index].start, groupBy)}
+              </text>
+            ))}
+            {active !== null ? (
+              <g pointerEvents="none">
+                <line x1={x(active)} x2={x(active)} y1={CHART_TOP} y2={baseline} stroke={color} strokeOpacity="0.4" strokeDasharray="4 4" />
+                <circle cx={x(active)} cy={y(values[active])} r="5.5" fill={color} stroke="#fff" strokeWidth="2" />
+              </g>
+            ) : null}
+          </svg>
+        ) : null}
+        {activePoint && period && activeValue !== null ? (
+          <div
+            className="pointer-events-none absolute top-2 z-10 min-w-[9rem] -translate-x-1/2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-lg"
+            style={{ left: tipLeft }}
+          >
+            <p className="text-xs font-medium text-slate-500">
+              {period.main} {period.year}
+              {activePoint.inProgress ? " · идёт" : activePoint.partial ? " · часть периода" : ""}
+            </p>
+            <p className="mt-0.5 text-sm font-semibold text-slate-950">
+              <span aria-hidden="true" className="mr-1.5 inline-block h-2 w-2 rounded-full align-middle" style={{ backgroundColor: color }} />
+              {label}: {formatValue(activeValue)}
+            </p>
+          </div>
+        ) : null}
+        <p className="sr-only" aria-live="polite">
+          {activePoint && period && activeValue !== null ? `${period.main} ${period.year}. ${label}: ${formatValue(activeValue)}` : ""}
+        </p>
+      </div>
     </div>
   );
 }
 
-export function AnalyticsOverview({ country, range, groupBy }: { country: AnalyticsCountry; range: DateRange; groupBy: AppMetricsGroupBy }) {
+export function AnalyticsOverview({ country, range, groupBy, onOpenDetails }: { country: AnalyticsCountry; range: DateRange; groupBy: AppMetricsGroupBy; onOpenDetails?: () => void }) {
   const [metric, setMetric] = useState<OverviewMetric>("valid");
   const query: AppMetricsQuery = { groupBy, startDate: range.start, endDate: range.end };
   const previous = useMemo(() => previousRange(range), [range]);
@@ -136,7 +238,6 @@ export function AnalyticsOverview({ country, range, groupBy }: { country: Analyt
   const points = useMemo(() => buildPoints(registrations.data, tickets.data, country), [registrations.data, tickets.data, country]);
   const effectiveMetric = country === "all" && metric === "money" ? "tickets" : metric;
   const values = points.map((point) => point.values[effectiveMetric]);
-  const labels = points.map((point) => formatAxisLabel(point.start, groupBy));
   const loading = registrations.loading || tickets.loading;
   const firstLoad = (registrations.loading && registrations.data === null) || (tickets.loading && tickets.data === null);
   const currency = country === "all" ? "" : tickets.data?.currencies[country] ?? "";
@@ -208,6 +309,11 @@ export function AnalyticsOverview({ country, range, groupBy }: { country: Analyt
               {registrations.data?.registrations_synced_at ? `Регистрации обновлены ${formatShortDateTime(registrations.data.registrations_synced_at)}` : "Выбранный период"}
               {tickets.data?.generated_at ? ` · продажи рассчитаны ${formatShortDateTime(tickets.data.generated_at)}` : ""}
             </p>
+            {onOpenDetails ? (
+              <button type="button" onClick={onOpenDetails} className="mt-1 rounded text-sm font-semibold text-indigo-700 hover:text-indigo-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+                Подробный график и таблицы →
+              </button>
+            ) : null}
           </div>
           <div role="tablist" aria-label="Показатель графика" className="flex min-h-11 max-w-full overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-1">
             {METRICS.map((item) => {
@@ -217,7 +323,18 @@ export function AnalyticsOverview({ country, range, groupBy }: { country: Analyt
             })}
           </div>
         </div>
-        {firstLoad ? <div className="p-5"><Skeleton className="h-64 w-full" /></div> : <TrendChart values={values} labels={labels} color={effectiveMetric === "valid" ? "#4f46e5" : effectiveMetric === "tickets" ? "#ea580c" : "#15803d"} label={METRICS.find((item) => item.value === effectiveMetric)?.label ?? "Показатель"} />}
+        {firstLoad ? (
+          <div className="p-5"><Skeleton className="h-64 w-full" /></div>
+        ) : (
+          <TrendChart
+            points={points}
+            values={values}
+            groupBy={groupBy}
+            color={effectiveMetric === "valid" ? "#4f46e5" : effectiveMetric === "tickets" ? "#ea580c" : "#15803d"}
+            label={METRICS.find((item) => item.value === effectiveMetric)?.label ?? "Показатель"}
+            formatValue={(value) => (effectiveMetric === "money" ? formatMoney(value, currency) : formatNumber(value))}
+          />
+        )}
       </article>
     </section>
   );

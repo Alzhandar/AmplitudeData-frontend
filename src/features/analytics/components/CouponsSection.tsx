@@ -83,12 +83,12 @@ export function CouponsSection({ country, range, groupBy, onGroupByChange }: Cou
     const labels = Object.fromEntries(data.groups.map((group) => [group.key, group.label]));
     const lines = sales.map((sale) => {
       const own = stats[String(sale.id)] ?? EMPTY_STATS;
-      return [labels[sale.group] ?? sale.group, sale.id, sale.name, own.issued, own.used, own.used_from_issued, own.active, own.expired];
+      return [labels[sale.group] ?? sale.group, sale.id, sale.name, own.issued, own.used, own.used_from_issued, own.active];
     });
     downloadCsv(`coupons-${country}-${data.start_date}-${data.end_date}.csv`, [
-      ["Группа", "Номер акции", "Акция", "Выдано", "Применено", "Из выданных применено", "Активно", "Истекло"],
+      ["Группа", "Номер акции", "Акция", "Выдано", "Применено", "Из выданных применено", "Активно"],
       ...lines,
-      ["Итого", "", "", total.issued, total.used, total.used_from_issued, total.active, total.expired],
+      ["Итого", "", "", total.issued, total.used, total.used_from_issued, total.active],
     ]);
   }
 
@@ -182,14 +182,14 @@ export function CouponsSection({ country, range, groupBy, onGroupByChange }: Cou
           loading={firstLoad}
           label="Применено из выданных"
           value={data ? formatPercent(total.used_from_issued, total.issued) : "—"}
-          hint={data ? `${formatNumber(total.used_from_issued)} из ${formatNumber(total.issued)}` : undefined}
+          hint={data && total.issued > 0 ? `${formatNumber(total.used_from_issued)} из ${formatNumber(total.issued)}` : undefined}
           title="Какая часть выданных за период купонов уже применена"
         />
         <KpiTile
           loading={firstLoad}
           label="Активно"
           value={data ? formatNumber(total.active) : "—"}
-          hint={data ? `истекло ${formatNumber(total.expired)}` : undefined}
+          hint="ещё не применены"
           title="Выданные за период купоны, которые ещё не применены и срок которых не вышел"
         />
       </div>
@@ -214,7 +214,7 @@ export function CouponsSection({ country, range, groupBy, onGroupByChange }: Cou
               <CouponsTable groups={data.groups} sales={sales} stats={stats} stale={coupons.stale} />
               <p className="border-t border-slate-100 px-5 py-3 text-xs leading-relaxed text-slate-500">
                 «Выдано» — купоны, закреплённые за гостем (или уже применённые), по дате выдачи. «Применено» — купоны, применённые в этот период, в том числе выданные раньше, поэтому
-                оно может быть больше «Выдано». «Активно» и «Истекло» считаются по выданным за период купонам: не применены, срок не вышел или вышел. Дата применения — время
+                оно может быть больше «Выдано». «Активно» — выданные за период купоны, которые ещё не применены и срок которых не вышел. Дата применения — время
                 применения, а если его нет, дата заказа, по которому купон погашен. Страна: по парку, где применён купон; пока купон не применён — по самой акции. Тестовые акции
                 по умолчанию скрыты.
                 {total.used_undated > 0

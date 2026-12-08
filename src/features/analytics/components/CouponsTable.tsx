@@ -26,7 +26,6 @@ function StatsCells({ stats, strong = false }: { stats: CouponSaleStats; strong?
         {formatPercent(stats.used_from_issued, stats.issued)}
       </td>
       <td className={`${TD} ${tone}`}>{formatNumber(stats.active)}</td>
-      <td className={`${TD} ${tone}`}>{formatNumber(stats.expired)}</td>
     </>
   );
 }
@@ -59,7 +58,7 @@ export function CouponsTable({ groups, sales, stats, stale }: CouponsTableProps)
         </button>
       </div>
       <div className="max-h-[26rem] overflow-auto border-t border-slate-100" tabIndex={0} aria-label="Купоны по акциям">
-        <table className="w-full min-w-[640px] text-sm">
+        <table className="w-full min-w-[560px] text-sm">
           <caption className="sr-only">Купоны по маркетинговым акциям за выбранные даты</caption>
           <thead>
             <tr className="border-b border-slate-100">
@@ -68,7 +67,6 @@ export function CouponsTable({ groups, sales, stats, stale }: CouponsTableProps)
               <th scope="col" className={TH} title="Купоны, применённые в выбранный период, в том числе выданные раньше">Применено</th>
               <th scope="col" className={TH} title="Сколько из выданных за период купонов уже применено">% применено</th>
               <th scope="col" className={TH} title="Выданные за период, ещё не применены, срок действия не вышел">Активно</th>
-              <th scope="col" className={TH} title="Выданные за период, не применены, срок действия вышел">Истекло</th>
             </tr>
           </thead>
           <tbody>

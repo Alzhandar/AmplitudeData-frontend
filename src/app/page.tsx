@@ -115,7 +115,7 @@ export default function Home() {
         <AnalyticsViewTabs value={activeView} onChange={setActiveView} />
 
         {urlReady && activeView === "overview" ? (
-          <AnalyticsOverview country={country} range={range} groupBy={suggestGroupBy(range)} />
+          <AnalyticsOverview country={country} range={range} groupBy={suggestGroupBy(range)} onOpenDetails={() => setActiveView("commerce")} />
         ) : null}
 
         {urlReady && activeView === "commerce" ? (
