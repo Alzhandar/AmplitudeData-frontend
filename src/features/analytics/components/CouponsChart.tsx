@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import type { ECharts } from "../echarts-setup";
 import { ZoomWindow } from "../chart-option";
@@ -8,7 +8,6 @@ import {
   COUPON_CHART_HEIGHT,
   COUPON_METRICS,
   COUPON_SERIES,
-  CouponMetric,
   buildCouponChartOption,
 } from "../coupons-chart-option";
 import { CouponPoint } from "../coupons-data";
@@ -43,12 +42,11 @@ export function CouponsChart({ points, groups, groupBy, stale, summary, fileStem
   const [ready, setReady] = useState(false);
   const [width, setWidth] = useState(0);
   const [zoomed, setZoomed] = useState<ZoomWindow | null>(null);
-  const [hidden, setHidden] = useState<Set<CouponMetric>>(() => new Set());
   const [cumulative, setCumulative] = useState(false);
 
   const compact = width > 0 && width < 640;
   const animate = typeof window === "undefined" ? false : !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const visible = useMemo(() => COUPON_METRICS.filter((metric) => !hidden.has(metric)), [hidden]);
+  const visible = COUPON_METRICS;
 
   pointCountRef.current = points.length;
 
@@ -120,15 +118,6 @@ export function CouponsChart({ points, groups, groupBy, stale, summary, fileStem
     );
   }, [ready, points, groups, groupBy, visible, cumulative, width, compact, animate]);
 
-  function toggleMetric(metric: CouponMetric) {
-    setHidden((current) => {
-      const next = new Set(current);
-      if (next.has(metric)) next.delete(metric);
-      else next.add(metric);
-      return next;
-    });
-  }
-
   function resetZoom() {
     zoomRef.current = null;
     setZoomed(null);
@@ -146,31 +135,14 @@ export function CouponsChart({ points, groups, groupBy, stale, summary, fileStem
     link.remove();
   }
 
-  const nothingVisible = visible.length === 0;
-
   return (
     <div>
       <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-4 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div role="group" aria-label="Что показывать на графике" className="flex flex-wrap gap-2">
-            {COUPON_METRICS.map((metric) => {
-              const meta = COUPON_SERIES[metric];
-              const on = !hidden.has(metric);
-              return (
-                <button
-                  key={metric}
-                  type="button"
-                  aria-pressed={on}
-                  title={meta.hint}
-                  onClick={() => toggleMetric(metric)}
-                  className={`${BUTTON} ${on ? "border-slate-300 bg-white text-slate-800 hover:bg-slate-50" : "border-slate-200 bg-slate-50 text-slate-400 hover:text-slate-600"}`}
-                >
-                  <span aria-hidden="true" className="inline-block w-4 border-t-[3px]" style={{ borderColor: on ? meta.color : "#cbd5e1" }} />
-                  {meta.label}
-                </button>
-              );
-            })}
-          </div>
+          <p className="flex items-center gap-2 text-sm font-medium text-slate-800" title={COUPON_SERIES.used.hint}>
+            <span aria-hidden="true" className="inline-block w-4 border-t-[3px]" style={{ borderColor: COUPON_SERIES.used.color }} />
+            {COUPON_SERIES.used.label}
+          </p>
 
           <details className="group relative">
             <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 [&::-webkit-details-marker]:hidden">
@@ -190,7 +162,7 @@ export function CouponsChart({ points, groups, groupBy, stale, summary, fileStem
               <ActionButton onClick={resetZoom} disabled={zoomed === null} title="Показать весь выбранный период">
                 Сбросить масштаб
               </ActionButton>
-              <ActionButton onClick={downloadPng} disabled={nothingVisible} title="Скачать картинку графика">
+              <ActionButton onClick={downloadPng} title="Скачать картинку графика">
                 Скачать PNG
               </ActionButton>
             </div>
@@ -203,17 +175,12 @@ export function CouponsChart({ points, groups, groupBy, stale, summary, fileStem
           role="img"
           aria-label={`${summary}. Те же цифры есть в таблице ниже.`}
           className={`relative transition-opacity ${stale ? "opacity-60" : ""}`}
-          style={{ height: nothingVisible ? 120 : COUPON_CHART_HEIGHT, touchAction: "pan-y" }}
+          style={{ height: COUPON_CHART_HEIGHT, touchAction: "pan-y" }}
         >
-          <div ref={containerRef} className={nothingVisible ? "invisible h-full w-full" : "h-full w-full"} />
-          {nothingVisible ? (
-            <p className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-slate-500">
-              Все линии выключены. Включите нужные кнопками над графиком.
-            </p>
-          ) : null}
+          <div ref={containerRef} className="h-full w-full" />
         </div>
         <p className="px-2 pb-1 pt-2 text-xs leading-5 text-slate-500">
-          «Выдано» и «Применено» считаются по своим датам: применить можно купон, выданный раньше, поэтому линии не обязаны совпадать.
+          Применённые купоны по дате применения, в том числе выданные раньше.
           <span className="hidden sm:inline"> Ctrl + колесо мыши (на тачпаде — щипок) меняет масштаб, перетаскивание сдвигает период.</span> Серый фон — период ещё не закончился.
         </p>
       </div>

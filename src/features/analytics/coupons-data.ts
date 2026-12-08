@@ -5,9 +5,8 @@ export type CouponPoint = {
   end: string;
   inProgress: boolean;
   partial: boolean;
-  issued: number;
   used: number;
-  /** Issued / used per selected group, only for groups that have something in this period. */
+  /** Used coupons per selected group, only for groups that have something in this period. */
   byGroup: Record<string, CouponCell>;
 };
 
@@ -54,7 +53,6 @@ export function buildCouponPoints(data: AppMetricsCoupons | null, country: Analy
   if (!data) return [];
   return data.rows.map((row) => {
     const byGroup: Record<string, CouponCell> = {};
-    let issued = 0;
     let used = 0;
     data.groups.forEach((group) => {
       if (!selected.has(group.key)) return;
@@ -65,16 +63,14 @@ export function buildCouponPoints(data: AppMetricsCoupons | null, country: Analy
         },
         { issued: 0, used: 0 },
       );
-      issued += cell.issued;
       used += cell.used;
-      if (cell.issued > 0 || cell.used > 0) byGroup[group.key] = cell;
+      if (cell.used > 0) byGroup[group.key] = cell;
     });
     return {
       start: row.period_start,
       end: row.period_end,
       inProgress: row.in_progress,
       partial: row.partial,
-      issued,
       used,
       byGroup,
     };
