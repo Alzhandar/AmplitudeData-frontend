@@ -8,7 +8,6 @@ import {
   formatDelta,
   formatMoney,
   formatNumber,
-  formatPercent,
   formatPeriod,
   formatShortDateTime,
 } from "../app-metrics-format";
@@ -286,9 +285,8 @@ export function AnalyticsOverview({ country, range, groupBy, onOpenDetails }: { 
 
       {registrations.error || tickets.error ? <div className="space-y-2">{registrations.error ? <ErrorBanner message={`Регистрации: ${registrations.error}`} /> : null}{tickets.error ? <ErrorBanner message={`Продажи: ${tickets.error}`} /> : null}</div> : null}
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard loading={firstLoad} label="Целевые регистрации" value={reg ? formatNumber(reg.valid) : "—"} delta={regDelta} hint={reg ? `${formatNumber(reg.excluded)} исключено` : "за выбранный период"} info="Все регистрации, кроме аккаунтов с устройств сотрудников: iPhone, на котором за неделю создано пять и более аккаунтов." />
-        <KpiCard loading={firstLoad} label="Повторно активировались" value={reg ? formatNumber(reg.returned) : "—"} delta={delta(reg?.returned, previousReg?.returned)} hint={reg ? `${formatPercent(reg.returned, reg.valid)} от целевых` : "за выбранный период"} info="Целевая регистрация, после которой было любое событие приложения в более поздний день. Это накопительный показатель, а не D1/D7 retention." />
         <KpiCard loading={firstLoad} label="Билеты" value={tix ? formatNumber(tix.tickets) : "—"} delta={ticketsDelta} hint="без вычета возвратов" info="Билеты, купленные через мобильное приложение. Возвраты пока не вычитаются." />
         <KpiCard loading={firstLoad} label="Покупатели" value={tix ? formatNumber(tix.buyers) : "—"} delta={buyersDelta} hint="уникальные за период" info="Каждый гость считается один раз за весь выбранный период." />
         <KpiCard loading={firstLoad} label="Сумма заказов" value={moneyValue} delta={moneyDelta} hint="заказы с билетами" info="Полная сумма заказов, в которых есть билеты. Возвраты не вычитаются, поэтому это не чистая выручка." />

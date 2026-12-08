@@ -8,10 +8,8 @@ import {
   downloadCsv,
   formatMoney,
   formatNumber,
-  formatPercent,
   formatPeriod,
   formatPeriodPlain,
-  formatShortDate,
   formatShortDateTime,
 } from "../app-metrics-format";
 import { pickRegistrationCell, pickTicketCell } from "../metrics-data";
@@ -79,7 +77,6 @@ function PeriodsScroll({ label, minWidth, children }: { label: string; minWidth:
 }
 
 function RegistrationsPanel({ data, country, rowLimit }: { data: AppMetricsRegistrations; country: AnalyticsCountry; rowLimit?: number }) {
-  const noActivity = data.activity_through === null;
   const rows = [...data.rows].reverse().slice(0, rowLimit);
   const totals = pickRegistrationCell(data.totals, country);
   const groupBy = data.group_by;
@@ -94,7 +91,6 @@ function RegistrationsPanel({ data, country, rowLimit }: { data: AppMetricsRegis
             <th scope="col" className={TH}>Всего</th>
             <th scope="col" className={TH} title="Регистрации с устройств сотрудников">Исключено</th>
             <th scope="col" className={TH}>Целевые</th>
-            <th scope="col" className={TH}>Повторно активировались</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
@@ -109,16 +105,6 @@ function RegistrationsPanel({ data, country, rowLimit }: { data: AppMetricsRegis
                   {cell.excluded_devices > 0 ? <span className="block text-xs text-slate-400">{cell.excluded_devices} устр.</span> : null}
                 </td>
                 <td className={`${TD} font-semibold text-slate-900`}>{formatNumber(cell.valid)}</td>
-                <td className={TD}>
-                  {noActivity ? (
-                    "—"
-                  ) : (
-                    <>
-                      {formatNumber(cell.returned)}
-                      <span className="block text-xs text-slate-400">{formatPercent(cell.returned, cell.valid)}</span>
-                    </>
-                  )}
-                </td>
               </tr>
             );
           })}
@@ -129,24 +115,11 @@ function RegistrationsPanel({ data, country, rowLimit }: { data: AppMetricsRegis
             <td className={`${TOTAL_TD} ${TD}`}>{formatNumber(totals.registrations)}</td>
             <td className={`${TOTAL_TD} ${TD}`}>{formatNumber(totals.excluded)}</td>
             <td className={`${TOTAL_TD} ${TD}`}>{formatNumber(totals.valid)}</td>
-            <td className={`${TOTAL_TD} ${TD}`}>
-              {noActivity ? (
-                "—"
-              ) : (
-                <>
-                  {formatNumber(totals.returned)}
-                  <span className="block text-xs font-normal text-slate-400">{formatPercent(totals.returned, totals.valid)}</span>
-                </>
-              )}
-            </td>
           </tr>
         </tfoot>
       </PeriodsScroll>
       <Notes>
-        «Исключено» — регистрации с устройств сотрудников: iPhone, на котором за неделю создано 5 и более аккаунтов. «Целевые» — все остальные. «Повторно активировались» — целевые
-        регистрации, после которых было любое событие в приложении в день позже регистрации; это накопительный показатель, а не D1/D7: у старых периодов окно наблюдения
-        длиннее. Неделя — с понедельника по воскресенье.
-        {noActivity ? " События Amplitude ещё не загружены, поэтому «Повторно активировались» пока пусто." : ""}
+        «Исключено» — регистрации с устройств сотрудников: iPhone, на котором за неделю создано 5 и более аккаунтов. «Целевые» — все остальные. Неделя — с понедельника по воскресенье.
       </Notes>
     </>
   );
@@ -211,7 +184,6 @@ function TicketsPanel({ data, country, rowLimit }: { data: AppMetricsTickets; co
 }
 
 function registrationsCsv(data: AppMetricsRegistrations, country: AnalyticsCountry) {
-  const noActivity = data.activity_through === null;
   const totals = pickRegistrationCell(data.totals, country);
   const lines = data.rows.map((row) => {
     const cell = pickRegistrationCell(row, country);
@@ -220,14 +192,12 @@ function registrationsCsv(data: AppMetricsRegistrations, country: AnalyticsCount
       cell.registrations,
       cell.excluded,
       cell.valid,
-      noActivity ? "" : cell.returned,
-      noActivity || cell.valid === 0 ? "" : ((cell.returned / cell.valid) * 100).toFixed(1).replace(".", ","),
     ];
   });
   downloadCsv(`registrations-${country}-${data.group_by}-${data.start_date}-${data.end_date}.csv`, [
-    ["Период", "Всего", "Исключено (устройства сотрудников)", "Целевые", "Повторно активировались", "Доля повторно активировавшихся от целевых, %"],
+    ["Период", "Всего", "Исключено (устройства сотрудников)", "Целевые"],
     ...lines,
-    ["Итого", totals.registrations, totals.excluded, totals.valid, noActivity ? "" : totals.returned, ""],
+    ["Итого", totals.registrations, totals.excluded, totals.valid],
   ]);
 }
 
@@ -271,12 +241,9 @@ export function PeriodsTables({
 
   const freshness =
     tab === "registrations" && registrations.data
-      ? [
-          registrations.data.registrations_synced_at ? `Регистрации загружены ${formatShortDateTime(registrations.data.registrations_synced_at)}` : "",
-          registrations.data.activity_through ? `события Amplitude по ${formatShortDate(registrations.data.activity_through)}` : "",
-        ]
-          .filter(Boolean)
-          .join(" · ")
+      ? registrations.data.registrations_synced_at
+        ? `Регистрации загружены ${formatShortDateTime(registrations.data.registrations_synced_at)}`
+        : ""
       : tab === "tickets" && tickets.data
         ? `Данные на ${formatShortDateTime(tickets.data.generated_at)}`
         : "";

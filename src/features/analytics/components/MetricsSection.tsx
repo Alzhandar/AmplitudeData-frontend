@@ -8,7 +8,6 @@ import {
   formatFullDate,
   formatMoney,
   formatNumber,
-  formatPercent,
 } from "../app-metrics-format";
 import { MetricKey, alignPrevious, buildPoints, pickRegistrationCell, pickTicketCell } from "../metrics-data";
 import { DateRange, REPORT_START_DATE, previousRange } from "../period";
@@ -114,15 +113,12 @@ export function MetricsSection({ country, range, groupBy, onGroupByChange, onApp
   const previousRegTotals = compareOn && previousRegistrations.data ? pickRegistrationCell(previousRegistrations.data.totals, country) : null;
   const previousTixTotals = compareOn && previousTickets.data ? pickTicketCell(previousTickets.data.totals, country) : null;
 
-  const noActivity = registrationsData !== null && registrationsData.activity_through === null;
   const notSynced = registrationsData !== null && registrationsData.registrations_synced_at === null;
   const currency = country === "all" ? "" : (ticketsData?.currencies[country] ?? "");
 
   const unavailable: Partial<Record<MetricKey, string>> = {};
   if (registrations.error) {
-    (["valid", "returned", "excluded", "total"] as MetricKey[]).forEach((key) => (unavailable[key] = "Регистрации не загрузились"));
-  } else if (noActivity) {
-    unavailable.returned = "События Amplitude ещё не загружены";
+    (["valid", "excluded", "total"] as MetricKey[]).forEach((key) => (unavailable[key] = "Регистрации не загрузились"));
   }
   if (tickets.error) {
     (["tickets", "buyers", "money"] as MetricKey[]).forEach((key) => (unavailable[key] = "Билеты не загрузились"));
@@ -199,7 +195,7 @@ export function MetricsSection({ country, range, groupBy, onGroupByChange, onApp
           </p>
         ) : null}
 
-        <div className="grid grid-cols-2 gap-px border-b border-slate-100 bg-slate-100 sm:grid-cols-3 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-px border-b border-slate-100 bg-slate-100 xl:grid-cols-4">
           <KpiTile
             loading={firstLoad}
             label="Целевые регистрации"
@@ -207,13 +203,6 @@ export function MetricsSection({ country, range, groupBy, onGroupByChange, onApp
             delta={delta(regTotals?.valid, previousRegTotals?.valid)}
             hint={regTotals ? `из ${formatNumber(regTotals.registrations)} всего · исключено ${formatNumber(regTotals.excluded)}` : undefined}
             title="Все регистрации минус устройства сотрудников"
-          />
-          <KpiTile
-            loading={firstLoad}
-            label="Повторно активировались"
-            value={regTotals && !noActivity ? formatNumber(regTotals.returned) : "—"}
-            hint={regTotals && !noActivity ? `${formatPercent(regTotals.returned, regTotals.valid)} от целевых` : undefined}
-            title="Целевые регистрации, после которых было событие в приложении в любой день позже дня регистрации"
           />
           <KpiTile
             loading={firstLoad}
@@ -232,7 +221,6 @@ export function MetricsSection({ country, range, groupBy, onGroupByChange, onApp
           />
           <KpiTile
             loading={firstLoad}
-            className="col-span-2 sm:col-span-2 xl:col-span-1"
             label="Сумма заказов с билетами"
             value={moneyValue}
             delta={country === "all" ? null : delta(tixTotals?.money, previousTixTotals?.money)}

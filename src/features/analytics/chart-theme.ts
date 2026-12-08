@@ -22,7 +22,6 @@ export type SeriesMeta = {
  */
 export const SERIES: Record<MetricKey, SeriesMeta> = {
   valid: { label: "Целевые", color: "#257de0", panel: "registrations", area: true, comparable: true, hint: "Все регистрации, кроме аккаунтов с устройств сотрудников" },
-  returned: { label: "Повторно активировались", color: "#00b894", panel: "registrations", hint: "Целевые регистрации, после которых было событие в приложении в любой более поздний день" },
   excluded: { label: "Исключено", color: "#f2a600", panel: "registrations", hiddenByDefault: true, hint: "Регистрации с устройств сотрудников: iPhone, на котором за неделю создано 5 и более аккаунтов" },
   total: { label: "Все регистрации", color: "#64748b", panel: "registrations", dashed: true, hiddenByDefault: true, hint: "Все регистрации, включая исключённые" },
   tickets: { label: "Билеты", color: "#f47230", panel: "tickets", area: true, comparable: true, hint: "Билеты, купленные через приложение, без вычета возвратов" },
@@ -30,7 +29,7 @@ export const SERIES: Record<MetricKey, SeriesMeta> = {
   money: { label: "Сумма заказов", color: "#008a17", panel: "money", area: true, comparable: true, hint: "Сумма заказов, в которых есть билеты, без вычета возвратов" },
 };
 
-export const SERIES_ORDER: MetricKey[] = ["valid", "returned", "excluded", "total", "tickets", "buyers", "money"];
+export const SERIES_ORDER: MetricKey[] = ["valid", "excluded", "total", "tickets", "buyers", "money"];
 
 export const PANEL_TITLES: Record<PanelId, string> = {
   registrations: "Регистрации",

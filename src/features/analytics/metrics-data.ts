@@ -6,7 +6,7 @@ import {
   AppMetricsTickets,
 } from "./types";
 
-export type MetricKey = "total" | "valid" | "returned" | "excluded" | "tickets" | "buyers" | "money";
+export type MetricKey = "total" | "valid" | "excluded" | "tickets" | "buyers" | "money";
 
 export type ChartPoint = {
   start: string;
@@ -44,7 +44,7 @@ export function pickTicketCell(
 }
 
 function emptyValues(): Record<MetricKey, number> {
-  return { total: 0, valid: 0, returned: 0, excluded: 0, tickets: 0, buyers: 0, money: 0 };
+  return { total: 0, valid: 0, excluded: 0, tickets: 0, buyers: 0, money: 0 };
 }
 
 /** Registrations and tickets of one period range as a single list of points, oldest first. */
@@ -69,7 +69,6 @@ export function buildPoints(
     const point = ensure(row.period_start, row.period_end, row.in_progress, row.partial);
     point.values.total = cell.registrations;
     point.values.valid = cell.valid;
-    point.values.returned = cell.returned;
     point.values.excluded = cell.excluded;
   });
 
