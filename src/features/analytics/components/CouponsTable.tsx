@@ -2,7 +2,7 @@
 
 import { Fragment, useState } from "react";
 
-import { formatNumber } from "../app-metrics-format";
+import { formatNumber, formatPercent } from "../app-metrics-format";
 import { EMPTY_STATS, sumStats } from "../coupons-data";
 import { CouponGroup, CouponSale, CouponSaleStats } from "../types";
 
@@ -20,7 +20,11 @@ function StatsCells({ stats, strong = false }: { stats: CouponSaleStats; strong?
   const tone = strong ? "font-semibold text-slate-900" : "";
   return (
     <>
+      <td className={`${TD} ${tone}`}>{formatNumber(stats.issued)}</td>
       <td className={`${TD} ${tone}`}>{formatNumber(stats.used)}</td>
+      <td className={`${TD} ${tone}`} title="Сколько из выданных за период купонов уже применено">
+        {formatPercent(stats.used_from_issued, stats.issued)}
+      </td>
       <td className={`${TD} ${tone}`}>{formatNumber(stats.active)}</td>
     </>
   );
@@ -54,13 +58,15 @@ export function CouponsTable({ groups, sales, stats, stale }: CouponsTableProps)
         </button>
       </div>
       <div className="max-h-[26rem] overflow-auto border-t border-slate-100" tabIndex={0} aria-label="Купоны по акциям">
-        <table className="w-full min-w-[420px] text-sm">
+        <table className="w-full min-w-[560px] text-sm">
           <caption className="sr-only">Купоны по маркетинговым акциям за выбранные даты</caption>
           <thead>
             <tr className="border-b border-slate-100">
               <th scope="col" className={`${TH} left-0 z-20 min-w-[15rem] !text-left`}>Акция</th>
+              <th scope="col" className={TH} title="Купоны, выданные гостям в выбранный период">Выдано</th>
               <th scope="col" className={TH} title="Купоны, применённые в выбранный период, в том числе выданные раньше">Применено</th>
-              <th scope="col" className={TH} title="Закреплены за гостем, ещё не применены, срок действия не вышел">Активно</th>
+              <th scope="col" className={TH} title="Сколько из выданных за период купонов уже применено">% применено</th>
+              <th scope="col" className={TH} title="Выданные за период, ещё не применены, срок действия не вышел">Активно</th>
             </tr>
           </thead>
           <tbody>
@@ -90,7 +96,7 @@ export function CouponsTable({ groups, sales, stats, stale }: CouponsTableProps)
                   {expanded
                     ? groupSales.map((sale) => {
                         const own = stats[String(sale.id)] ?? EMPTY_STATS;
-                        const empty = own.used === 0 && own.active === 0;
+                        const empty = own.issued === 0 && own.used === 0;
                         return (
                           <tr key={sale.id} className="group border-b border-slate-100 hover:bg-slate-50">
                             <th

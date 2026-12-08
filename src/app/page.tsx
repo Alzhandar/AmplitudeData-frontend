@@ -144,7 +144,7 @@ export default function Home() {
               <SectionHeading
                 id="coupons-analytics-title"
                 title="Купоны"
-                description="Применённые и активные купоны по маркетинговым акциям."
+                description="Выдача, применение и текущее состояние купонов по акциям. Даты выдачи и применения считаются отдельно."
               />
               <ScopeBadge country={country} />
             </div>

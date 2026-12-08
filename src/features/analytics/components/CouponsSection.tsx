@@ -3,7 +3,7 @@
 import { ReactNode, useMemo, useState } from "react";
 
 import { Skeleton } from "@/features/common/components/ui/Skeleton";
-import { downloadCsv, formatFullDate, formatNumber, formatShortDateTime } from "../app-metrics-format";
+import { downloadCsv, formatFullDate, formatNumber, formatPercent, formatShortDateTime } from "../app-metrics-format";
 import { EMPTY_STATS, buildCouponPoints, salesOfGroups, saleStats, sumStats } from "../coupons-data";
 import { useAppMetricsCoupons } from "../hooks";
 import { DateRange } from "../period";
@@ -68,8 +68,8 @@ export function CouponsSection({ country, range, groupBy, onGroupByChange }: Cou
 
   const firstLoad = coupons.loading && data === null;
   const rangeText = `${formatFullDate(range.start)} – ${formatFullDate(range.end)}`;
-  const hasPoints = points.some((point) => point.used > 0);
-  const summary = `Применённые купоны ${GROUP_TITLES[groupBy]}, ${COUNTRY_TITLES[country]}, ${rangeText}`;
+  const hasPoints = points.some((point) => point.issued > 0 || point.used > 0);
+  const summary = `Купоны, выданные и применённые ${GROUP_TITLES[groupBy]}, ${COUNTRY_TITLES[country]}, ${rangeText}`;
 
   function toggleGroup(key: string) {
     const next = new Set(selected);
@@ -83,12 +83,12 @@ export function CouponsSection({ country, range, groupBy, onGroupByChange }: Cou
     const labels = Object.fromEntries(data.groups.map((group) => [group.key, group.label]));
     const lines = sales.map((sale) => {
       const own = stats[String(sale.id)] ?? EMPTY_STATS;
-      return [labels[sale.group] ?? sale.group, sale.id, sale.name, own.used, own.active];
+      return [labels[sale.group] ?? sale.group, sale.id, sale.name, own.issued, own.used, own.used_from_issued, own.active];
     });
     downloadCsv(`coupons-${country}-${data.start_date}-${data.end_date}.csv`, [
-      ["Группа", "Номер акции", "Акция", "Применено", "Активно"],
+      ["Группа", "Номер акции", "Акция", "Выдано", "Применено", "Из выданных применено", "Активно"],
       ...lines,
-      ["Итого", "", "", total.used, total.active],
+      ["Итого", "", "", total.issued, total.used, total.used_from_issued, total.active],
     ]);
   }
 
@@ -163,7 +163,14 @@ export function CouponsSection({ country, range, groupBy, onGroupByChange }: Cou
         </details>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-px border-b border-slate-100 bg-slate-100">
+      <div className="grid grid-cols-2 gap-px border-b border-slate-100 bg-slate-100 lg:grid-cols-4">
+        <KpiTile
+          loading={firstLoad}
+          label="Выдано"
+          value={data ? formatNumber(total.issued) : "—"}
+          hint="гостям за период"
+          title="Купоны, закреплённые за гостем в выбранный период"
+        />
         <KpiTile
           loading={firstLoad}
           label="Применено"
@@ -173,10 +180,17 @@ export function CouponsSection({ country, range, groupBy, onGroupByChange }: Cou
         />
         <KpiTile
           loading={firstLoad}
+          label="Применено из выданных"
+          value={data ? formatPercent(total.used_from_issued, total.issued) : "—"}
+          hint={data && total.issued > 0 ? `${formatNumber(total.used_from_issued)} из ${formatNumber(total.issued)}` : undefined}
+          title="Какая часть выданных за период купонов уже применена"
+        />
+        <KpiTile
+          loading={firstLoad}
           label="Активно"
           value={data ? formatNumber(total.active) : "—"}
           hint="ещё не применены"
-          title="Купоны, закреплённые за гостем, которые ещё не применены и срок которых не вышел"
+          title="Выданные за период купоны, которые ещё не применены и срок которых не вышел"
         />
       </div>
 
@@ -192,18 +206,19 @@ export function CouponsSection({ country, range, groupBy, onGroupByChange }: Cou
             <CouponsChart points={points} groups={data.groups} groupBy={groupBy} stale={coupons.stale} summary={summary} fileStem={`coupons-${country}-${groupBy}-${range.start}-${range.end}`} />
           ) : (
             <p className="px-5 py-12 text-center text-sm text-slate-500">
-              {selected.size === 0 ? "Выберите хотя бы одну группу акций." : "За выбранный период применённых купонов по этим акциям нет."}
+              {selected.size === 0 ? "Выберите хотя бы одну группу акций." : "За выбранный период по этим акциям купонов нет."}
             </p>
           )}
           {sales.length > 0 ? (
             <div className="border-t border-slate-100">
               <CouponsTable groups={data.groups} sales={sales} stats={stats} stale={coupons.stale} />
               <p className="border-t border-slate-100 px-5 py-3 text-xs leading-relaxed text-slate-500">
-                «Применено» — купоны, применённые в выбранный период, в том числе выданные раньше. Дата применения — время применения, а если его нет, дата заказа, по которому
-                купон погашен. «Активно» — купоны, закреплённые за гостем, которые ещё не применены и срок которых не вышел. Страна: по парку, где применён купон; пока купон не
-                применён — по самой акции. Тестовые акции по умолчанию скрыты.
+                «Выдано» — купоны, закреплённые за гостем (или уже применённые), по дате выдачи. «Применено» — купоны, применённые в этот период, в том числе выданные раньше, поэтому
+                оно может быть больше «Выдано». «Активно» — выданные за период купоны, которые ещё не применены и срок которых не вышел. Дата применения — время
+                применения, а если его нет, дата заказа, по которому купон погашен. Страна: по парку, где применён купон; пока купон не применён — по самой акции. Тестовые акции
+                по умолчанию скрыты.
                 {total.used_undated > 0
-                  ? ` У ${formatNumber(total.used_undated)} применённых купонов нет ни времени применения, ни заказа, поэтому они не попали в «Применено».`
+                  ? ` У ${formatNumber(total.used_undated)} применённых купонов нет ни времени применения, ни заказа: они учтены в «Применено из выданных», но не попали в «Применено».`
                   : ""}
               </p>
             </div>
