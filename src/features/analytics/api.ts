@@ -3,6 +3,7 @@ import {
   AppEvents,
   AppEventsQuery,
   AppMetricsCoupons,
+  AppMetricsVisitCohorts,
   AppMetricsQuery,
   AppMetricsRegistrations,
   AppMetricsTickets,
@@ -52,6 +53,14 @@ export const analyticsApi = {
     return apiClient.get<AppMetricsCoupons>(
       "/amplitude/app-metrics/coupons/",
       appMetricsParams(query, refresh),
+      signal,
+    );
+  },
+
+  getVisitCohorts(refresh = false, signal?: AbortSignal): Promise<AppMetricsVisitCohorts> {
+    return apiClient.get<AppMetricsVisitCohorts>(
+      "/amplitude/app-metrics/visit-cohorts/",
+      refresh ? { refresh: 1 } : {},
       signal,
     );
   },

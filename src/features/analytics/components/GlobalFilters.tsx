@@ -32,7 +32,7 @@ export function GlobalFilters({ country, onCountryChange, range, onRangeChange, 
         <DateRangePicker range={range} today={today} onChange={onRangeChange} />
       </div>
       <p className="text-sm leading-5 text-slate-500 sm:col-span-2 lg:col-span-1 lg:ml-auto lg:max-w-md lg:self-center lg:text-right">
-        Период применяется ко всем разделам. Страна — только к регистрациям, продажам и купонам; поведение и визиты считаются по всем странам.
+        Период применяется ко всем разделам, кроме возвратов гостей: там когорты всегда идут с января 2026. Страна — к регистрациям, продажам, купонам и возвратам гостей; поведение и визиты считаются по всем странам.
       </p>
     </section>
   );

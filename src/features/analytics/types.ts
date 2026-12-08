@@ -158,7 +158,36 @@ export type AppEvents = {
   generated_at: string;
 };
 
-export type AnalyticsView = "overview" | "commerce" | "coupons" | "behavior";
+export type VisitCohort = {
+  /** First day of the month of the guests' first visit. */
+  month: string;
+  in_progress: boolean;
+  /** New guests whose first visit was in this month. */
+  users: number;
+  /** Of them, guests who have come back at least once. */
+  returned: number;
+  /** Guests back within N days of the first visit, `null` until the whole cohort has had N days. */
+  cumulative: Record<string, number | null>;
+  /** Guests by the interval of the second visit, plus `not_returned`. */
+  intervals: Record<string, number>;
+};
+
+export type VisitCohortBucket = {
+  key: string;
+  label: string;
+};
+
+export type AppMetricsVisitCohorts = AppMetricsMetadata & {
+  start_date: string;
+  cumulative_days: number[];
+  buckets: VisitCohortBucket[];
+  kz: VisitCohort[];
+  uz: VisitCohort[];
+  all: VisitCohort[];
+  generated_at: string;
+};
+
+export type AnalyticsView = "overview" | "commerce" | "coupons" | "cohorts" | "behavior";
 
 export type AppEventsQuery = {
   startDate: string;

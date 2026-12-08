@@ -1,0 +1,221 @@
+"use client";
+
+import { CSSProperties, useMemo, useState } from "react";
+
+import { Skeleton } from "@/features/common/components/ui/Skeleton";
+import { downloadCsv, formatMonthTitle, formatNumber, formatPercent, formatShortDateTime } from "../app-metrics-format";
+import { useVisitCohorts } from "../hooks";
+import { AnalyticsCountry, AppMetricsVisitCohorts, VisitCohort } from "../types";
+import { ErrorBanner } from "./error-banner";
+import { Segmented } from "./Segmented";
+
+type Mode = "cumulative" | "intervals";
+
+const MODES: { value: Mode; label: string; title: string }[] = [
+  { value: "cumulative", label: "Нарастающим итогом", title: "Какая часть когорты уже вернулась к сроку" },
+  { value: "intervals", label: "По интервалам", title: "Когда именно гости вернулись в первый раз" },
+];
+
+const COUNTRY_TITLES: Record<AnalyticsCountry, string> = { kz: "Казахстан", uz: "Узбекистан", all: "Обе страны" };
+
+const TH = "sticky top-0 z-10 bg-white px-3 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500 sm:px-4";
+const TD = "px-3 py-2 text-right tabular-nums text-slate-700 sm:px-4";
+const BUTTON =
+  "inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500";
+
+type Column = {
+  key: string;
+  label: string;
+  title: string;
+  /** Guests of the cohort in this column; `null` when the cohort has not had enough time yet. */
+  count: (cohort: VisitCohort) => number | null;
+  /** The share is shaded; the "not returned yet" column is only a remainder and stays plain. */
+  shaded: boolean;
+};
+
+function columnsFor(mode: Mode, data: AppMetricsVisitCohorts): Column[] {
+  if (mode === "cumulative") {
+    return data.cumulative_days.map((days) => ({
+      key: `d${days}`,
+      label: `≤${days} дн.`,
+      title: `Вернулись в течение ${days} дней после первого визита`,
+      count: (cohort) => cohort.cumulative[String(days)] ?? null,
+      shaded: true,
+    }));
+  }
+  return [
+    ...data.buckets.map((bucket) => ({
+      key: bucket.key,
+      label: bucket.label,
+      title: `Вернулись в первый раз через ${bucket.label}`,
+      count: (cohort: VisitCohort) => cohort.intervals[bucket.key] ?? 0,
+      shaded: true,
+    })),
+    {
+      key: "not_returned",
+      label: "Ещё не вернулись",
+      title: "Пока не пришли второй раз",
+      count: (cohort: VisitCohort) => cohort.intervals.not_returned ?? 0,
+      shaded: false,
+    },
+  ];
+}
+
+/** Share of the largest value in the column, so every column shows its own differences between cohorts. */
+function columnScales(columns: Column[], cohorts: VisitCohort[]): Record<string, number> {
+  return Object.fromEntries(
+    columns.map((column) => {
+      const shares = cohorts.map((cohort) => {
+        const count = column.count(cohort);
+        return count === null || cohort.users <= 0 ? 0 : count / cohort.users;
+      });
+      return [column.key, Math.max(0, ...shares)];
+    }),
+  );
+}
+
+function shade(share: number, scale: number): CSSProperties | undefined {
+  if (scale <= 0 || share <= 0) return undefined;
+  const alpha = 0.04 + Math.min(share / scale, 1) * 0.24;
+  return { backgroundColor: `rgba(79, 70, 229, ${alpha.toFixed(3)})` };
+}
+
+function CohortCell({ column, cohort, scale }: { column: Column; cohort: VisitCohort; scale: number }) {
+  const count = column.count(cohort);
+  if (count === null) {
+    return (
+      <td className={`${TD} text-slate-300`} title="Для всей когорты ещё не прошёл этот срок">
+        —
+      </td>
+    );
+  }
+  const share = cohort.users > 0 ? count / cohort.users : 0;
+  return (
+    <td className={TD} style={column.shaded ? shade(share, scale) : undefined}>
+      <span className="font-medium text-slate-900">{formatPercent(count, cohort.users)}</span>
+      <span className="block text-xs text-slate-500">{formatNumber(count)}</span>
+    </td>
+  );
+}
+
+function TableSkeleton() {
+  return (
+    <div className="space-y-2 px-5 py-6" aria-hidden="true">
+      {Array.from({ length: 8 }, (_, index) => (
+        <Skeleton key={index} className="h-10 w-full" />
+      ))}
+    </div>
+  );
+}
+
+export function VisitCohortsSection({ country }: { country: AnalyticsCountry }) {
+  const cohorts = useVisitCohorts();
+  const data = cohorts.data;
+  const [mode, setMode] = useState<Mode>("cumulative");
+
+  const rows = useMemo(() => (data ? data[country] : []), [data, country]);
+  const columns = useMemo(() => (data ? columnsFor(mode, data) : []), [data, mode]);
+  const scales = useMemo(() => columnScales(columns, rows), [columns, rows]);
+  const hasGuests = rows.some((cohort) => cohort.users > 0);
+
+  function exportCsv() {
+    if (!data) return;
+    const header = ["Когорта", "Гостей", ...columns.flatMap((column) => [`${column.label}, %`, `${column.label}, гостей`])];
+    const lines = rows.map((cohort) => [
+      formatMonthTitle(cohort.month),
+      cohort.users,
+      ...columns.flatMap((column) => {
+        const count = column.count(cohort);
+        return count === null ? ["—", "—"] : [formatPercent(count, cohort.users), count];
+      }),
+    ]);
+    downloadCsv(`visit-cohorts-${country}-${mode}.csv`, [header, ...lines]);
+  }
+
+  return (
+    <article className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm" aria-labelledby="visit-cohorts-title">
+      <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-4 sm:px-6">
+        <div>
+          <h3 id="visit-cohorts-title" className="text-base font-semibold text-slate-950">
+            Возврат новых гостей на второй визит
+          </h3>
+          <p className="mt-0.5 text-sm text-slate-500">{COUNTRY_TITLES[country]} · когорты с января 2026 по месяцу первого визита</p>
+          {data ? <p className="mt-1 text-xs font-medium text-slate-500">Данные на {formatShortDateTime(data.generated_at ?? "")}</p> : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmented options={MODES} value={mode} onChange={setMode} label="Вид таблицы возвратов" hideLabel />
+          <button type="button" onClick={cohorts.reload} disabled={cohorts.loading} className={BUTTON}>
+            <svg aria-hidden="true" className={`h-4 w-4 ${cohorts.loading ? "animate-spin" : ""}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <path d="M20 11a8 8 0 10-2.34 5.66" strokeLinecap="round" />
+              <path d="M20 5v6h-6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            Обновить
+          </button>
+          <button type="button" onClick={exportCsv} disabled={data === null || !hasGuests} className={BUTTON}>
+            <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <path d="M12 3v12m0 0l-4-4m4 4l4-4M5 19h14" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            CSV
+          </button>
+        </div>
+      </div>
+
+      {cohorts.error ? (
+        <div className="border-t border-slate-100 px-5 py-3">
+          <ErrorBanner message={`Возвраты гостей: ${cohorts.error}`} />
+        </div>
+      ) : null}
+
+      {data === null && cohorts.loading ? <TableSkeleton /> : null}
+
+      {data && !hasGuests ? <p className="border-t border-slate-100 px-5 py-12 text-center text-sm text-slate-500">Новых гостей в этой стране с января 2026 нет.</p> : null}
+
+      {data && hasGuests ? (
+        <>
+          <div className={`overflow-x-auto border-t border-slate-100 transition-opacity ${cohorts.loading ? "opacity-60" : ""}`} tabIndex={0} aria-label="Когорты новых гостей">
+            <table className="w-full text-sm" style={{ minWidth: `${160 + 96 * (columns.length + 1)}px` }}>
+              <caption className="sr-only">Возврат новых гостей на второй визит по месяцу первого визита</caption>
+              <thead>
+                <tr className="border-b border-slate-100">
+                  <th scope="col" className={`${TH} left-0 z-20 min-w-[10rem] !text-left`}>
+                    Когорта
+                  </th>
+                  <th scope="col" className={TH} title="Гости, чей первый визит пришёлся на этот месяц">
+                    Гостей
+                  </th>
+                  {columns.map((column) => (
+                    <th key={column.key} scope="col" className={TH} title={column.title}>
+                      {column.label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((cohort) => (
+                  <tr key={cohort.month} className="border-b border-slate-100 hover:bg-slate-50">
+                    <th scope="row" className="sticky left-0 z-10 bg-white px-3 py-2 text-left font-medium text-slate-900 sm:px-4">
+                      {formatMonthTitle(cohort.month)}
+                      {cohort.in_progress ? <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-500">идёт месяц</span> : null}
+                    </th>
+                    <td className={`${TD} font-semibold text-slate-900`}>{formatNumber(cohort.users)}</td>
+                    {columns.map((column) => (
+                      <CohortCell key={column.key} column={column} cohort={cohort} scale={scales[column.key] ?? 0} />
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="border-t border-slate-100 px-5 py-3 text-xs leading-relaxed text-slate-500">
+            Когорта — гости, у которых первый визит в парк пришёлся на этот месяц; гости определяются по номеру телефона. Кто бывал в парках раньше 2026 года, в когорты не входит.
+            Визит — день, в который у гостя был оплаченный заказ; второй визит — следующий такой день, а не второй заказ в тот же день. Страна когорты — по парку первого визита,
+            а вернуться гость мог в любой парк.{" "}
+            {mode === "cumulative"
+              ? "«≤30 дн.» — какая часть когорты вернулась не позже чем через 30 дней после первого визита. Прочерк значит, что для всей когорты ещё не прошёл этот срок, а не что никто не вернулся."
+              : "Каждый гость попадает только в один интервал — по тому, через сколько дней он вернулся в первый раз. У свежих когорт большая часть в «Ещё не вернулись» просто потому, что не прошло времени."}
+          </p>
+        </>
+      ) : null}
+    </article>
+  );
+}

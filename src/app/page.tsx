@@ -12,6 +12,7 @@ import { GlobalFilters } from "@/features/analytics/components/GlobalFilters";
 import { MetricsSection } from "@/features/analytics/components/MetricsSection";
 import { ScopeBadge } from "@/features/analytics/components/ScopeBadge";
 import { StatsCards } from "@/features/analytics/components/stats-cards";
+import { VisitCohortsSection } from "@/features/analytics/components/VisitCohortsSection";
 import { useAuthGuard } from "@/features/auth/use-auth-guard";
 import { AppShell } from "@/features/navigation/components/app-shell";
 import { usePresenceStats } from "@/features/analytics/hooks";
@@ -58,7 +59,7 @@ export default function Home() {
 
     // Restore the view from the URL once after mount; window is not available during prerender.
     /* eslint-disable react-hooks/set-state-in-effect */
-    if (view === "overview" || view === "commerce" || view === "coupons" || view === "behavior") {
+    if (view === "overview" || view === "commerce" || view === "coupons" || view === "cohorts" || view === "behavior") {
       setActiveView(view);
     }
     if (nextCountry === "kz" || nextCountry === "uz" || nextCountry === "all") {
@@ -154,6 +155,20 @@ export default function Home() {
               groupBy={couponsGroupBy}
               onGroupByChange={setCouponsGroupBy}
             />
+          </section>
+        ) : null}
+
+        {urlReady && activeView === "cohorts" ? (
+          <section id="analytics-panel-cohorts" role="tabpanel" aria-labelledby="analytics-tab-cohorts" className="space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <SectionHeading
+                id="cohorts-analytics-title"
+                title="Возвраты гостей"
+                description="Какая часть новых гостей, впервые пришедших в парк в данном месяце, вернулась на второй визит. Период страницы здесь не применяется."
+              />
+              <ScopeBadge country={country} />
+            </div>
+            <VisitCohortsSection country={country} />
           </section>
         ) : null}
 

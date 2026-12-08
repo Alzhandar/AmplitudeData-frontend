@@ -7,6 +7,7 @@ import {
   AppMetricsCoupons,
   AppMetricsQuery,
   AppMetricsRegistrations,
+  AppMetricsVisitCohorts,
   AppMetricsTickets,
   PresenceStats,
 } from "./types";
@@ -199,6 +200,60 @@ export function useAppEvents(query: AppEventsQuery, enabled: boolean = true) {
     error: state.error,
     loading: enabled && (state.loading || (state.data === null && state.error === null)),
     stale: state.data !== null && state.loadedKey !== key,
+    reload: () => {
+      forceRefreshRef.current = true;
+      setReloadKey((value) => value + 1);
+    },
+  };
+}
+
+/**
+ * New-guest cohorts by the month of the first visit. They do not depend on the page period, so the data is
+ * loaded once when the section opens and again only on request (`reload` asks the backend to recount).
+ */
+export function useVisitCohorts(enabled: boolean = true) {
+  const [state, setState] = useState<{ data: AppMetricsVisitCohorts | null; loading: boolean; error: string | null }>({
+    data: null,
+    loading: false,
+    error: null,
+  });
+  const [reloadKey, setReloadKey] = useState(0);
+  const forceRefreshRef = useRef(false);
+
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    const load = async () => {
+      const refresh = forceRefreshRef.current;
+      forceRefreshRef.current = false;
+      setState((previous) => ({ ...previous, loading: true, error: null }));
+      try {
+        const data = await analyticsApi.getVisitCohorts(refresh, controller.signal);
+        setState({ data, loading: false, error: null });
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return;
+        }
+        const message = error instanceof Error ? error.message : "Не удалось загрузить данные";
+        setState((previous) => ({ ...previous, loading: false, error: message }));
+      }
+    };
+
+    void load();
+
+    return () => {
+      controller.abort();
+    };
+  }, [enabled, reloadKey]);
+
+  return {
+    data: state.data,
+    error: state.error,
+    loading: enabled && (state.loading || (state.data === null && state.error === null)),
     reload: () => {
       forceRefreshRef.current = true;
       setReloadKey((value) => value + 1);
