@@ -20,6 +20,7 @@ const SEGMENTS: { value: VisitCohortSegment; label: string; title: string }[] = 
   { value: "new", label: "Новые гости", title: "Новые гости и их второй визит" },
   { value: "bonus", label: "Тратят бонусы", title: "Гости, которые списывают бонусы в день визита, и их повторная трата" },
   { value: "coupon", label: "Купоны", title: "Гости, которые использовали купон в день визита, и повторное использование купона" },
+  { value: "app", label: "Через приложение", title: "Гости, которые пришли в парк через мобильное приложение, и повторный приход через приложение" },
 ];
 
 const COUNTRY_TITLES: Record<AnalyticsCountry, string> = { kz: "Казахстан", uz: "Узбекистан", all: "Обе страны" };
@@ -91,6 +92,24 @@ const COPY: Record<VisitCohortSegment, Copy> = {
       "Заказы из приложения, с сайта и из ресторана присутствие в парке не подтверждают. Один день — одно использование, сколько бы купонов в нём ни было. " +
       "Возврат — следующий такой день с купоном; визит, на котором гость купон не использовал, возвратом не считается. Страна когорты — по парку первого дня с купоном, а вернуться гость мог в любой парк.",
     fileName: "coupon-cohorts",
+  },
+  app: {
+    heading: "Возврат гостей, которые приходят через приложение, на повторный приход через приложение",
+    subtitle: "когорты с января 2026 по месяцу первого прихода через приложение",
+    guestsTitle: "Гости, которые впервые пришли через приложение в этом месяце",
+    empty: "Гостей, пришедших через приложение с января 2026, в этой стране нет.",
+    caption: "Повторный приход через приложение по месяцу первого прихода",
+    withinTitle: (days) => `Снова пришли через приложение в течение ${days} дней после первого раза`,
+    intervalTitle: (label) => `Снова пришли через приложение через ${label}`,
+    notReturnedTitle: "Пока не приходили через приложение второй раз",
+    anchor: "первого прихода",
+    note:
+      "Когорта — гости, у которых первый приход через приложение за всё время пришёлся на этот месяц; гости определяются по номеру телефона. Кто приходил через приложение раньше 2026 года, в когорты не входит. " +
+      "Приход через приложение проверяется дважды: у гостя стоит отметка о мобильном приложении, и в этот же день ему начислены бонусы (сумма начислений за день больше нуля, возврат покупки её отменяет). " +
+      "Гость должен быть в парке в этот день: есть визит по оплаченному заказу или оплаченный заказ этого гостя с кассы парка (розница, ПО парка, касса самообслуживания). " +
+      "Билет, купленный в приложении или на сайте, и заказ из ресторана присутствие в парке не подтверждают. Один день — один приход, сколько бы в нём ни было заказов и начислений. " +
+      "Возврат — следующий такой день; визит, на котором гостю не начислили бонусы, возвратом не считается. Страна когорты — по парку первого дня, а вернуться гость мог в любой парк.",
+    fileName: "app-cohorts",
   },
 };
 
@@ -222,8 +241,8 @@ export function VisitCohortsSection({ country }: { country: AnalyticsCountry }) 
           </p>
           {data ? <p className="mt-1 text-xs font-medium text-slate-500">Данные на {formatShortDateTime(data.generated_at ?? "")}</p> : null}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Segmented options={SEGMENTS} value={segment} onChange={setSegment} label="Какие гости в когорте" hideLabel />
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+          <Segmented options={SEGMENTS} value={segment} onChange={setSegment} label="Какие гости в когорте" hideLabel scrollable />
           <Segmented options={MODES} value={mode} onChange={setMode} label="Вид таблицы возвратов" hideLabel />
           <button type="button" onClick={cohorts.reload} disabled={cohorts.loading} className={BUTTON}>
             <svg aria-hidden="true" className={`h-4 w-4 ${cohorts.loading ? "animate-spin" : ""}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">

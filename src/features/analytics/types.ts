@@ -162,7 +162,7 @@ export type AppEvents = {
  * `new` - new guests and their second visit; `bonus` - guests who spend bonuses and their next spending visit;
  * `coupon` - guests who use coupons and their next visit with a used coupon.
  */
-export type VisitCohortSegment = "new" | "bonus" | "coupon";
+export type VisitCohortSegment = "new" | "bonus" | "coupon" | "app";
 
 export type VisitCohort = {
   /** First day of the month of the guests' first visit (for `bonus`/`coupon`: the first visit with a write-off / a used coupon). */

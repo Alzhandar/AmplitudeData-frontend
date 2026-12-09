@@ -218,9 +218,9 @@ export function useAppEvents(query: AppEventsQuery, enabled: boolean = true) {
 
 /**
  * Guest cohorts by the month of the first visit (`new`: new guests, `bonus`: guests who spend bonuses, `coupon`: guests
- * who use coupons). They do not depend on the page period, so the data is loaded when the section opens or the
- * segment changes, and again only on request (`reload` asks the backend to recount). The table of another segment is
- * never shown while loading.
+ * who use coupons, `app`: guests who come through the mobile app). They do not depend on the page period, so the data
+ * is loaded when the section opens or the segment changes, and again only on request (`reload` asks the backend to
+ * recount). The table of another segment is never shown while loading.
  */
 export function useVisitCohorts(segment: VisitCohortSegment, enabled: boolean = true) {
   const [state, setState] = useState<{
