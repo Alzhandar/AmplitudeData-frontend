@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode, useMemo } from "react";
+import { ReactNode, useMemo, useState } from "react";
 
 import { Skeleton } from "@/features/common/components/ui/Skeleton";
 import {
@@ -13,8 +13,16 @@ import {
 } from "../app-metrics-format";
 import { useAppMetricsStoreStats } from "../hooks";
 import { DateRange } from "../period";
-import { STORE_GROUP_TITLES, deletionsPartial, trimLeadingEmpty } from "../store-stats-data";
-import { AppMetricsGroupBy, AppMetricsQuery, StoreStatsCell } from "../types";
+import {
+  STORE_GROUP_TITLES,
+  STORE_OPTIONS,
+  STORE_TITLES,
+  deletionsPartial,
+  downloadsThrough,
+  pickCell,
+  trimLeadingEmpty,
+} from "../store-stats-data";
+import { AppMetricsGroupBy, AppMetricsQuery, StoreSelection, StoreStatsCell } from "../types";
 import { ErrorBanner } from "./error-banner";
 import { MetricInfoPopover } from "./MetricInfoPopover";
 import { Segmented } from "./Segmented";
@@ -36,6 +44,18 @@ const TH = "sticky top-0 z-10 bg-white px-4 py-3 text-right text-xs font-semibol
 const TD = "px-4 py-3 text-right tabular-nums text-slate-700 sm:px-5";
 
 const count = (value: number | null): string => (value === null ? "—" : formatNumber(value));
+
+const DOWNLOADS_INFO: Record<StoreSelection, string> = {
+  all: "Сумма двух магазинов. App Store — первые скачивания (отчёт «Продажи и тренды»), Google Play — устройства, на которые приложение установили за день (отчёт Google «Установки»). Магазины считают по-разному, поэтому сумма — ориентир.",
+  app_store: "Сколько раз приложение впервые скачали из App Store. Данные Apple («Продажи и тренды»), дни по времени Apple.",
+  google_play: "На сколько устройств за день установили приложение из Google Play (отчёт Google «Установки», колонка «Daily Device Installs»).",
+};
+
+const DELETIONS_INFO: Record<StoreSelection, string> = {
+  all: "Сумма двух магазинов. У App Store это только пользователи, которые разрешили делиться данными об использовании, у Google Play — пользователи, удалившие приложение за день. Сумма — ориентир, точнее смотреть по каждому магазину.",
+  app_store: "Apple присылает удаления только по пользователям, которые разрешили делиться данными об использовании, поэтому настоящих удалений больше. Отчёт есть не с начала времён: см. сноску под таблицей.",
+  google_play: "Сколько пользователей удалили приложение за день (отчёт Google «Установки», колонка «Daily User Uninstalls»).",
+};
 
 function KpiTile({ label, value, hint, info, loading }: { label: string; value: string; hint: string; info?: ReactNode; loading: boolean }) {
   return (
@@ -60,29 +80,54 @@ function KpiTile({ label, value, hint, info, loading }: { label: string; value: 
 }
 
 export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStatsSectionProps) {
+  const [store, setStore] = useState<StoreSelection>("all");
   const query: AppMetricsQuery = { groupBy, startDate: range.start, endDate: range.end };
   const stats = useAppMetricsStoreStats(query);
   const data = stats.data;
 
-  const rows = useMemo(() => trimLeadingEmpty(data?.rows ?? []), [data]);
-  const totals: StoreStatsCell | null = data ? data.totals.app_store : null;
-  const coverage = data?.coverage.app_store;
+  const rows = useMemo(() => trimLeadingEmpty(data?.rows ?? [], store), [data, store]);
+  const totals: StoreStatsCell | null = data ? pickCell(data.totals, store) : null;
+  const appStoreTotals = data ? pickCell(data.totals, "app_store") : null;
+  const googleTotals = data ? pickCell(data.totals, "google_play") : null;
+  const coverage = data?.coverage;
+  const through = downloadsThrough(coverage, store);
+  const showRedownloads = store !== "google_play";
   const firstLoad = stats.loading && data === null;
   const notSynced = data !== null && data.stores_synced_at === null;
+  // A single store with no saved day at all: it is not connected yet or has not been loaded.
+  const storeEmpty = data !== null && store !== "all" && !coverage?.[store]?.downloads_from && !coverage?.[store]?.deletions_from;
   const rangeText = `${formatFullDate(range.start)} – ${formatFullDate(range.end)}`;
-  const summary = `Скачивания и удаления приложения в App Store ${STORE_GROUP_TITLES[groupBy]}, ${rangeText}`;
+  const summary = `Скачивания и удаления приложения, ${STORE_TITLES[store]}, ${STORE_GROUP_TITLES[groupBy]}, ${rangeText}`;
+  const split = (pick: (cell: StoreStatsCell) => number | null): string =>
+    appStoreTotals && googleTotals ? `App Store ${count(pick(appStoreTotals))} · Google Play ${count(pick(googleTotals))}` : "";
 
   function exportCsv() {
     if (!data) return;
+    // The file always has both stores side by side, whatever the page shows.
+    const line = (label: string, apple: StoreStatsCell, google: StoreStatsCell) => [
+      label,
+      apple.downloads ?? "",
+      google.downloads ?? "",
+      pickCell({ app_store: apple, google_play: google }, "all").downloads ?? "",
+      apple.redownloads ?? "",
+      apple.deletions ?? "",
+      google.deletions ?? "",
+      pickCell({ app_store: apple, google_play: google }, "all").deletions ?? "",
+    ];
+    const empty: StoreStatsCell = { downloads: null, redownloads: null, deletions: null };
     downloadCsv(`store-stats-${groupBy}-${range.start}-${range.end}.csv`, [
-      ["Период", "Скачивания", "Повторные скачивания", "Удаления"],
-      ...[...rows].reverse().map((row) => [
-        formatPeriodPlain(row.period_start, row.period_end, groupBy),
-        row.app_store.downloads ?? "",
-        row.app_store.redownloads ?? "",
-        row.app_store.deletions ?? "",
-      ]),
-      ["Итого", totals?.downloads ?? "", totals?.redownloads ?? "", totals?.deletions ?? ""],
+      [
+        "Период",
+        "Скачивания App Store",
+        "Скачивания Google Play",
+        "Скачивания всего",
+        "Повторные скачивания App Store",
+        "Удаления App Store",
+        "Удаления Google Play",
+        "Удаления всего",
+      ],
+      ...[...rows].reverse().map((row) => line(formatPeriodPlain(row.period_start, row.period_end, groupBy), row.app_store, row.google_play ?? empty)),
+      line("Итого", appStoreTotals ?? empty, googleTotals ?? empty),
     ]);
   }
 
@@ -91,13 +136,16 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
       <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-busy={stats.loading}>
         <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div>
-            <h3 className="text-base font-semibold text-slate-950">App Store · {STORE_GROUP_TITLES[groupBy]}</h3>
+            <h3 className="text-base font-semibold text-slate-950">
+              {STORE_TITLES[store]} · {STORE_GROUP_TITLES[groupBy]}
+            </h3>
             <p className="mt-0.5 text-sm text-slate-500">
               {rangeText}
-              {coverage?.downloads_through ? ` · данные по ${formatFullDate(coverage.downloads_through)}` : ""}
+              {through ? ` · данные по ${formatFullDate(through)}` : ""}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <Segmented options={STORE_OPTIONS} value={store} onChange={setStore} label="Магазин" hideLabel />
             <Segmented options={GROUPS} value={groupBy} onChange={onGroupByChange} label="Шаг графика" hideLabel />
             <button
               type="button"
@@ -122,31 +170,39 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
 
         {notSynced ? (
           <p className="border-b border-amber-100 bg-amber-50 px-5 py-3 text-sm font-medium text-amber-900" role="status">
-            Данные из App Store ещё не загружены. Они появятся после первой синхронизации (она запускается автоматически каждые 3 часа).
+            Данные из магазинов ещё не загружены. Они появятся после первой синхронизации (она запускается автоматически каждые 3 часа).
           </p>
         ) : null}
 
-        <div className="grid grid-cols-1 gap-px border-b border-slate-100 bg-slate-100 sm:grid-cols-3">
+        {storeEmpty && !notSynced ? (
+          <p className="border-b border-amber-100 bg-amber-50 px-5 py-3 text-sm font-medium text-amber-900" role="status">
+            Данных из {STORE_TITLES[store]} пока нет: магазин ещё не подключён или данные не загружены.
+          </p>
+        ) : null}
+
+        <div className={`grid grid-cols-1 gap-px border-b border-slate-100 bg-slate-100 ${showRedownloads ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
           <KpiTile
             loading={firstLoad}
             label="Скачивания"
             value={totals ? count(totals.downloads) : "—"}
-            hint="первые установки из App Store"
-            info="Сколько раз приложение впервые скачали из App Store. Данные Apple («Продажи и тренды»), дни по времени Apple."
+            hint={store === "all" ? split((cell) => cell.downloads) : store === "app_store" ? "первые установки из App Store" : "установки на устройства"}
+            info={DOWNLOADS_INFO[store]}
           />
-          <KpiTile
-            loading={firstLoad}
-            label="Повторные скачивания"
-            value={totals ? count(totals.redownloads) : "—"}
-            hint="переустановки и восстановления"
-            info="Приложение скачали снова на устройстве или аккаунте, где оно уже было."
-          />
+          {showRedownloads ? (
+            <KpiTile
+              loading={firstLoad}
+              label="Повторные скачивания"
+              value={totals ? count(totals.redownloads) : "—"}
+              hint={store === "all" ? "только App Store: Google такого не присылает" : "переустановки и восстановления"}
+              info="Приложение скачали снова на устройстве или аккаунте, где оно уже было. Это данные только App Store: Google Play отдельной цифры не присылает."
+            />
+          ) : null}
           <KpiTile
             loading={firstLoad}
             label="Удаления"
             value={totals ? count(totals.deletions) : "—"}
-            hint="только пользователи с общим доступом к данным"
-            info="Apple присылает удаления только по пользователям, которые разрешили делиться данными об использовании, поэтому настоящих удалений больше. Отчёт есть не с начала времён: см. сноску под таблицей."
+            hint={store === "all" ? split((cell) => cell.deletions) : store === "app_store" ? "только пользователи с общим доступом к данным" : "пользователи, удалившие приложение"}
+            info={DELETIONS_INFO[store]}
           />
         </div>
 
@@ -155,11 +211,10 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
             <Skeleton className="h-[340px] w-full" />
           </div>
         ) : rows.length > 0 ? (
-          <StoreStatsChart rows={rows} coverage={coverage} groupBy={groupBy} stale={stats.stale} summary={summary} />
+          <StoreStatsChart rows={rows} store={store} coverage={coverage} groupBy={groupBy} stale={stats.stale} summary={summary} />
         ) : stats.error ? null : (
           <p className="px-5 py-12 text-center text-sm text-slate-500">За выбранный период данных нет.</p>
         )}
-        <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500 sm:px-6">Google Play пока не подключён: здесь только App Store.</p>
       </article>
 
       {data && rows.length > 0 ? (
@@ -180,14 +235,15 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
                 <tr className="border-b border-slate-100">
                   <th scope="col" className="sticky left-0 top-0 z-20 bg-white px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 sm:px-5">Период</th>
                   <th scope="col" className={TH}>Скачивания</th>
-                  <th scope="col" className={TH}>Повторные</th>
+                  {showRedownloads ? <th scope="col" className={TH}>Повторные</th> : null}
                   <th scope="col" className={TH}>Удаления</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {[...rows].reverse().map((row) => {
                   const { main, year } = formatPeriod(row.period_start, row.period_end, groupBy);
-                  const partialDeletions = deletionsPartial(row, coverage);
+                  const partialDeletions = deletionsPartial(row, coverage, store);
+                  const cell = pickCell(row, store);
                   return (
                     <tr key={row.period_start} className="group hover:bg-slate-50">
                       <th scope="row" className="sticky left-0 whitespace-nowrap bg-white px-4 py-3 text-left font-normal group-hover:bg-slate-50 sm:px-5">
@@ -197,10 +253,10 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
                           <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-amber-200">идёт</span>
                         ) : null}
                       </th>
-                      <td className={TD}>{count(row.app_store.downloads)}</td>
-                      <td className={TD}>{count(row.app_store.redownloads)}</td>
+                      <td className={TD}>{count(cell.downloads)}</td>
+                      {showRedownloads ? <td className={TD}>{count(cell.redownloads)}</td> : null}
                       <td className={TD} title={partialDeletions ? "Удаления есть не за весь период" : undefined}>
-                        {count(row.app_store.deletions)}
+                        {count(cell.deletions)}
                         {partialDeletions ? <span aria-label="неполный период">*</span> : null}
                       </td>
                     </tr>
@@ -211,7 +267,7 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
                 <tr className="sticky bottom-0 border-t border-slate-200 bg-slate-50 font-semibold text-slate-900">
                   <th scope="row" className="sticky left-0 bg-slate-50 px-4 py-3 text-left sm:px-5">Итого</th>
                   <td className={TD}>{totals ? count(totals.downloads) : "—"}</td>
-                  <td className={TD}>{totals ? count(totals.redownloads) : "—"}</td>
+                  {showRedownloads ? <td className={TD}>{totals ? count(totals.redownloads) : "—"}</td> : null}
                   <td className={TD}>{totals ? count(totals.deletions) : "—"}</td>
                 </tr>
               </tfoot>
@@ -220,13 +276,26 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
           <details className="group border-t border-slate-100 px-5 py-3 sm:px-6">
             <summary className="cursor-pointer text-xs font-medium text-slate-500 hover:text-slate-700">Как считается</summary>
             <div className="mt-2 space-y-1.5 text-xs leading-relaxed text-slate-500">
-              <p>Скачивания и повторные скачивания — отчёт Apple «Продажи и тренды». Дни считаются по времени Apple (тихоокеанское), поэтому граница суток отличается от алматинской.</p>
-              <p>
-                Удаления — отчёт Apple «Установки и удаления».
-                {coverage?.deletions_from ? ` В нём данные есть с ${formatFullDate(coverage.deletions_from)}; период, в который эта дата попала, помечен звёздочкой и посчитан не полностью.` : ""}
-                {" "}Apple присылает только пользователей, которые разрешили делиться данными об использовании, поэтому реальных удалений больше.
-              </p>
-              <p>Последние 1–2 дня магазин присылает с задержкой и потом уточняет, поэтому текущий период всегда неполный.
+              {store !== "google_play" ? (
+                <>
+                  <p>App Store: скачивания и повторные скачивания — отчёт Apple «Продажи и тренды». Дни считаются по времени Apple (тихоокеанское), поэтому граница суток отличается от алматинской.</p>
+                  <p>
+                    App Store: удаления — отчёт Apple «Установки и удаления».
+                    {coverage?.app_store.deletions_from ? ` В нём данные есть с ${formatFullDate(coverage.app_store.deletions_from)}; период, в который эта дата попала, помечен звёздочкой и посчитан не полностью.` : ""}
+                    {" "}Apple присылает только пользователей, которые разрешили делиться данными об использовании, поэтому реальных удалений больше.
+                  </p>
+                </>
+              ) : null}
+              {store !== "app_store" ? (
+                <p>
+                  Google Play: скачивания — число устройств, на которые приложение установили за день, удаления — число пользователей, удаливших его за день (помесячные отчёты Google «Установки»).
+                  Отдельной цифры повторных скачиваний Google не присылает. Дни считаются по датам отчёта Google, а не по алматинским суткам.
+                </p>
+              ) : null}
+              {store === "all" ? (
+                <p>«Все магазины» — сумма двух магазинов. Они считают по-разному (см. выше), поэтому сумму стоит читать как ориентир, а точные цифры смотреть по каждому магазину отдельно.</p>
+              ) : null}
+              <p>Последние 1–2 дня магазины присылают с задержкой и потом уточняют, поэтому текущий период всегда неполный.
                 {data.stores_synced_at ? ` Загружено ${formatShortDateTime(data.stores_synced_at)}.` : ""}
               </p>
             </div>

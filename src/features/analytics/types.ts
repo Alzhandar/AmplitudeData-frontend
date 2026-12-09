@@ -194,12 +194,19 @@ export type StoreStatsCell = {
   deletions: number | null;
 };
 
-export type StoreStatsRow = {
+export type StoreKey = "app_store" | "google_play";
+
+/** What the downloads page shows: one store, or both stores added together. */
+export type StoreSelection = "all" | StoreKey;
+
+/** The Google Play part is optional so the page still works against a backend that has not been updated yet. */
+export type StoreStatsByStore<T> = { app_store: T; google_play?: T };
+
+export type StoreStatsRow = StoreStatsByStore<StoreStatsCell> & {
   period_start: string;
   period_end: string;
   in_progress: boolean;
   partial: boolean;
-  app_store: StoreStatsCell;
 };
 
 /** First and last day each store figure exists for, over all saved days (not only the requested range). */
@@ -215,8 +222,8 @@ export type AppMetricsStoreStats = AppMetricsMetadata & {
   start_date: string;
   end_date: string;
   rows: StoreStatsRow[];
-  totals: { app_store: StoreStatsCell };
-  coverage: { app_store: StoreStatsCoverage };
+  totals: StoreStatsByStore<StoreStatsCell>;
+  coverage: StoreStatsByStore<StoreStatsCoverage>;
   stores_synced_at: string | null;
 };
 

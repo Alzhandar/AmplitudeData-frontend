@@ -3,15 +3,16 @@ import type { EChartsCoreOption } from "echarts/core";
 import { formatAxisLabel, formatNumber, formatPeriod } from "./app-metrics-format";
 import { compactNumber } from "./chart-option";
 import { CHART_INK } from "./chart-theme";
-import { STORE_METRICS, StoreMetricKey, deletionsPartial } from "./store-stats-data";
-import { AppMetricsGroupBy, StoreStatsCoverage, StoreStatsRow } from "./types";
+import { StoreMetricKey, metricsFor, pickCell, deletionsPartial } from "./store-stats-data";
+import { AppMetricsGroupBy, StoreSelection, StoreStatsByStore, StoreStatsCoverage, StoreStatsRow } from "./types";
 
 export const STORE_CHART_HEIGHT = 340;
 export const STORE_CHART_HEIGHT_COMPACT = 260;
 
 export type StoreChartInput = {
   rows: StoreStatsRow[];
-  coverage: StoreStatsCoverage | undefined;
+  store: StoreSelection;
+  coverage: StoreStatsByStore<StoreStatsCoverage> | undefined;
   groupBy: AppMetricsGroupBy;
   visible: StoreMetricKey[];
   compact: boolean;
@@ -29,15 +30,17 @@ function tooltipHtml(input: StoreChartInput, index: number): string {
   const note = (text: string) => `<div style="color:${CHART_INK.muted};font-size:11px;margin-top:2px">${text}</div>`;
   const notes = [
     row.in_progress ? "период ещё идёт, последние дни магазин присылает с задержкой" : "",
-    deletionsPartial(row, input.coverage) ? "удаления есть не за весь период" : "",
+    deletionsPartial(row, input.coverage, input.store) ? "удаления есть не за весь период" : "",
   ]
     .filter(Boolean)
     .map(note)
     .join("");
 
-  const lines = STORE_METRICS.filter((metric) => input.visible.includes(metric.key))
+  const cell = pickCell(row, input.store);
+  const lines = metricsFor(input.store)
+    .filter((metric) => input.visible.includes(metric.key))
     .map((metric) => {
-      const value = row.app_store[metric.key];
+      const value = cell[metric.key];
       const swatch = `<span style="display:inline-block;width:14px;height:0;border-top:3px solid ${metric.color};margin-right:8px;vertical-align:middle"></span>`;
       return `<div style="display:flex;justify-content:space-between;gap:18px;align-items:baseline;margin-top:3px"><span style="color:${CHART_INK.text}">${swatch}${metric.label}</span><span style="font-variant-numeric:tabular-nums;color:#0f172a;font-weight:600">${value === null ? "—" : formatNumber(value)}</span></div>`;
     })
@@ -47,7 +50,7 @@ function tooltipHtml(input: StoreChartInput, index: number): string {
 }
 
 export function buildStoreChartOption(input: StoreChartInput): EChartsCoreOption {
-  const { rows, groupBy, visible, compact, animate } = input;
+  const { rows, store, groupBy, visible, compact, animate } = input;
   const showSymbols = rows.length <= 45;
 
   return {
@@ -87,17 +90,19 @@ export function buildStoreChartOption(input: StoreChartInput): EChartsCoreOption
       splitLine: { lineStyle: { color: CHART_INK.grid } },
       axisLabel: { color: CHART_INK.muted, fontSize: 11, formatter: (value: number) => compactNumber(value) },
     },
-    series: STORE_METRICS.filter((metric) => visible.includes(metric.key)).map((metric) => ({
-      name: metric.label,
-      type: "line",
-      data: rows.map((row) => row.app_store[metric.key]),
-      showSymbol: showSymbols,
-      symbolSize: 6,
-      itemStyle: { color: metric.color, borderColor: CHART_INK.surface, borderWidth: 2 },
-      lineStyle: { color: metric.color, width: 2 },
-      areaStyle: metric.key === "downloads" ? { color: metric.color, opacity: 0.08 } : undefined,
-      emphasis: { focus: "none", lineStyle: { width: 2 } },
-      connectNulls: false,
-    })),
+    series: metricsFor(store)
+      .filter((metric) => visible.includes(metric.key))
+      .map((metric) => ({
+        name: metric.label,
+        type: "line",
+        data: rows.map((row) => pickCell(row, store)[metric.key]),
+        showSymbol: showSymbols,
+        symbolSize: 6,
+        itemStyle: { color: metric.color, borderColor: CHART_INK.surface, borderWidth: 2 },
+        lineStyle: { color: metric.color, width: 2 },
+        areaStyle: metric.key === "downloads" ? { color: metric.color, opacity: 0.08 } : undefined,
+        emphasis: { focus: "none", lineStyle: { width: 2 } },
+        connectNulls: false,
+      })),
   };
 }

@@ -4,18 +4,19 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { ECharts } from "../echarts-setup";
 import { STORE_CHART_HEIGHT, STORE_CHART_HEIGHT_COMPACT, buildStoreChartOption } from "../store-stats-chart-option";
-import { DEFAULT_HIDDEN_STORE_METRICS, STORE_METRICS, StoreMetricKey } from "../store-stats-data";
-import { AppMetricsGroupBy, StoreStatsCoverage, StoreStatsRow } from "../types";
+import { DEFAULT_HIDDEN_STORE_METRICS, StoreMetricKey, metricsFor } from "../store-stats-data";
+import { AppMetricsGroupBy, StoreSelection, StoreStatsByStore, StoreStatsCoverage, StoreStatsRow } from "../types";
 
 type StoreStatsChartProps = {
   rows: StoreStatsRow[];
-  coverage: StoreStatsCoverage | undefined;
+  store: StoreSelection;
+  coverage: StoreStatsByStore<StoreStatsCoverage> | undefined;
   groupBy: AppMetricsGroupBy;
   stale: boolean;
   summary: string;
 };
 
-export function StoreStatsChart({ rows, coverage, groupBy, stale, summary }: StoreStatsChartProps) {
+export function StoreStatsChart({ rows, store, coverage, groupBy, stale, summary }: StoreStatsChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<ECharts | null>(null);
   const [ready, setReady] = useState(false);
@@ -24,7 +25,8 @@ export function StoreStatsChart({ rows, coverage, groupBy, stale, summary }: Sto
 
   const compact = width > 0 && width < 640;
   const animate = typeof window === "undefined" ? false : !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const visible = useMemo(() => STORE_METRICS.filter((metric) => !hidden.has(metric.key)).map((metric) => metric.key), [hidden]);
+  const metrics = useMemo(() => metricsFor(store), [store]);
+  const visible = useMemo(() => metrics.filter((metric) => !hidden.has(metric.key)).map((metric) => metric.key), [metrics, hidden]);
 
   useEffect(() => {
     let disposed = false;
@@ -67,14 +69,14 @@ export function StoreStatsChart({ rows, coverage, groupBy, stale, summary }: Sto
     const chart = chartRef.current;
     if (!ready || !chart || rows.length === 0) return;
     chart.resize();
-    chart.setOption(buildStoreChartOption({ rows, coverage, groupBy, visible, compact, animate }), { notMerge: true });
-  }, [ready, rows, coverage, groupBy, visible, compact, animate, width]);
+    chart.setOption(buildStoreChartOption({ rows, store, coverage, groupBy, visible, compact, animate }), { notMerge: true });
+  }, [ready, rows, store, coverage, groupBy, visible, compact, animate, width]);
 
   function toggle(key: StoreMetricKey) {
     setHidden((previous) => {
       const next = new Set(previous);
       if (next.has(key)) next.delete(key);
-      else if (next.size < STORE_METRICS.length - 1) next.add(key);
+      else if (metrics.filter((metric) => !next.has(metric.key)).length > 1) next.add(key);
       return next;
     });
   }
@@ -82,7 +84,7 @@ export function StoreStatsChart({ rows, coverage, groupBy, stale, summary }: Sto
   return (
     <div className="px-3 pb-4 pt-3 sm:px-5">
       <div role="group" aria-label="Показатели на графике" className="mb-3 flex flex-wrap gap-2">
-        {STORE_METRICS.map((metric) => {
+        {metrics.map((metric) => {
           const pressed = !hidden.has(metric.key);
           return (
             <button
