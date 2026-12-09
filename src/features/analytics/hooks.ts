@@ -8,6 +8,7 @@ import {
   AppMetricsQuery,
   AppMetricsRegistrations,
   AppMetricsVisitCohorts,
+  AppMetricsStoreStats,
   AppMetricsTickets,
   PresenceStats,
 } from "./types";
@@ -137,12 +138,19 @@ const fetchTickets = (query: AppMetricsQuery, refresh: boolean, signal: AbortSig
 const fetchCoupons = (query: AppMetricsQuery, refresh: boolean, signal: AbortSignal): Promise<AppMetricsCoupons> =>
   analyticsApi.getAppMetricsCoupons(query, refresh, signal);
 
+const fetchStoreStats = (query: AppMetricsQuery, refresh: boolean, signal: AbortSignal): Promise<AppMetricsStoreStats> =>
+  analyticsApi.getAppMetricsStoreStats(query, refresh, signal);
+
 export function useAppMetricsRegistrations(query: AppMetricsQuery, enabled: boolean = true) {
   return useAppMetricsResource(fetchRegistrations, query, enabled);
 }
 
 export function useAppMetricsTickets(query: AppMetricsQuery, enabled: boolean = true) {
   return useAppMetricsResource(fetchTickets, query, enabled);
+}
+
+export function useAppMetricsStoreStats(query: AppMetricsQuery, enabled: boolean = true) {
+  return useAppMetricsResource(fetchStoreStats, query, enabled);
 }
 
 export function useAppMetricsCoupons(query: AppMetricsQuery, enabled: boolean = true) {

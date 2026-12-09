@@ -7,6 +7,7 @@ import { AnalyticsView } from "../types";
 const VIEWS: { value: AnalyticsView; label: string; shortLabel: string }[] = [
   { value: "overview", label: "Обзор", shortLabel: "Обзор" },
   { value: "commerce", label: "Регистрации и продажи", shortLabel: "Продажи" },
+  { value: "downloads", label: "Скачивания и удаления", shortLabel: "Скачивания" },
   { value: "coupons", label: "Купоны", shortLabel: "Купоны" },
   { value: "cohorts", label: "Возвраты гостей", shortLabel: "Возвраты" },
   { value: "behavior", label: "Поведение и визиты", shortLabel: "Поведение" },

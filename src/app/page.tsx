@@ -12,6 +12,7 @@ import { GlobalFilters } from "@/features/analytics/components/GlobalFilters";
 import { MetricsSection } from "@/features/analytics/components/MetricsSection";
 import { ScopeBadge } from "@/features/analytics/components/ScopeBadge";
 import { StatsCards } from "@/features/analytics/components/stats-cards";
+import { StoreStatsSection } from "@/features/analytics/components/StoreStatsSection";
 import { VisitCohortsSection } from "@/features/analytics/components/VisitCohortsSection";
 import { useAuthGuard } from "@/features/auth/use-auth-guard";
 import { AppShell } from "@/features/navigation/components/app-shell";
@@ -39,6 +40,7 @@ export default function Home() {
   const [activeView, setActiveView] = useState<AnalyticsView>("overview");
   const [commerceGroupBy, setCommerceGroupBy] = useState<AppMetricsGroupBy>(() => suggestGroupBy(presetRange("30d", today)));
   const [couponsGroupBy, setCouponsGroupBy] = useState<AppMetricsGroupBy>(() => suggestGroupBy(presetRange("30d", today)));
+  const [downloadsGroupBy, setDownloadsGroupBy] = useState<AppMetricsGroupBy>(() => suggestGroupBy(presetRange("30d", today)));
   const [windowHours, setWindowHours] = useState<6 | 24>(24);
   const [urlReady, setUrlReady] = useState(false);
 
@@ -59,7 +61,7 @@ export default function Home() {
 
     // Restore the view from the URL once after mount; window is not available during prerender.
     /* eslint-disable react-hooks/set-state-in-effect */
-    if (view === "overview" || view === "commerce" || view === "coupons" || view === "cohorts" || view === "behavior") {
+    if (view === "overview" || view === "commerce" || view === "downloads" || view === "coupons" || view === "cohorts" || view === "behavior") {
       setActiveView(view);
     }
     if (nextCountry === "kz" || nextCountry === "uz" || nextCountry === "all") {
@@ -70,6 +72,7 @@ export default function Home() {
       setRange(nextRange);
       setCommerceGroupBy(suggestGroupBy(nextRange));
       setCouponsGroupBy(suggestGroupBy(nextRange));
+      setDownloadsGroupBy(suggestGroupBy(nextRange));
     }
     setUrlReady(true);
     /* eslint-enable react-hooks/set-state-in-effect */
@@ -90,6 +93,7 @@ export default function Home() {
     const suggested = suggestGroupBy(next);
     setCommerceGroupBy(suggested);
     setCouponsGroupBy(suggested);
+    setDownloadsGroupBy(suggested);
   }
 
   if (!ready || !authenticated) return <AuthLoadingScreen />;
@@ -136,6 +140,20 @@ export default function Home() {
               onGroupByChange={setCommerceGroupBy}
               onApplyRange={handleRangeChange}
             />
+          </section>
+        ) : null}
+
+        {urlReady && activeView === "downloads" ? (
+          <section id="analytics-panel-downloads" role="tabpanel" aria-labelledby="analytics-tab-downloads" className="space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <SectionHeading
+                id="downloads-analytics-title"
+                title="Скачивания и удаления"
+                description="Сколько раз приложение скачали и удалили по данным магазинов. Фильтр страны здесь не применяется: магазины присылают общие цифры."
+              />
+              <ScopeBadge allCountries />
+            </div>
+            <StoreStatsSection range={range} groupBy={downloadsGroupBy} onGroupByChange={setDownloadsGroupBy} />
           </section>
         ) : null}
 

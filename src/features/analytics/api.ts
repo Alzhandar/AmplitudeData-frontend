@@ -6,6 +6,7 @@ import {
   AppMetricsVisitCohorts,
   AppMetricsQuery,
   AppMetricsRegistrations,
+  AppMetricsStoreStats,
   AppMetricsTickets,
   PresenceStats,
 } from "./types";
@@ -30,6 +31,14 @@ export const analyticsApi = {
   getAppMetricsTickets(query: AppMetricsQuery, refresh = false, signal?: AbortSignal): Promise<AppMetricsTickets> {
     return apiClient.get<AppMetricsTickets>(
       "/amplitude/app-metrics/tickets/",
+      appMetricsParams(query, refresh),
+      signal,
+    );
+  },
+
+  getAppMetricsStoreStats(query: AppMetricsQuery, refresh = false, signal?: AbortSignal): Promise<AppMetricsStoreStats> {
+    return apiClient.get<AppMetricsStoreStats>(
+      "/amplitude/app-metrics/store-stats/",
       appMetricsParams(query, refresh),
       signal,
     );

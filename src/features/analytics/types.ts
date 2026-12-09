@@ -187,7 +187,40 @@ export type AppMetricsVisitCohorts = AppMetricsMetadata & {
   generated_at: string;
 };
 
-export type AnalyticsView = "overview" | "commerce" | "coupons" | "cohorts" | "behavior";
+/** Store figures of one period; `null` while the store has not published that figure for any day of it. */
+export type StoreStatsCell = {
+  downloads: number | null;
+  redownloads: number | null;
+  deletions: number | null;
+};
+
+export type StoreStatsRow = {
+  period_start: string;
+  period_end: string;
+  in_progress: boolean;
+  partial: boolean;
+  app_store: StoreStatsCell;
+};
+
+/** First and last day each store figure exists for, over all saved days (not only the requested range). */
+export type StoreStatsCoverage = {
+  downloads_from: string | null;
+  downloads_through: string | null;
+  deletions_from: string | null;
+  deletions_through: string | null;
+};
+
+export type AppMetricsStoreStats = AppMetricsMetadata & {
+  group_by: AppMetricsGroupBy;
+  start_date: string;
+  end_date: string;
+  rows: StoreStatsRow[];
+  totals: { app_store: StoreStatsCell };
+  coverage: { app_store: StoreStatsCoverage };
+  stores_synced_at: string | null;
+};
+
+export type AnalyticsView = "overview" | "commerce" | "downloads" | "coupons" | "cohorts" | "behavior";
 
 export type AppEventsQuery = {
   startDate: string;
