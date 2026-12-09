@@ -11,6 +11,7 @@ import {
   AppMetricsStoreStats,
   AppMetricsTickets,
   PresenceStats,
+  VisitCohortSegment,
 } from "./types";
 
 export type PresenceState = {
@@ -216,12 +217,20 @@ export function useAppEvents(query: AppEventsQuery, enabled: boolean = true) {
 }
 
 /**
- * New-guest cohorts by the month of the first visit. They do not depend on the page period, so the data is
- * loaded once when the section opens and again only on request (`reload` asks the backend to recount).
+ * Guest cohorts by the month of the first visit (`new`: new guests, `bonus`: guests who spend bonuses, `coupon`: guests
+ * who use coupons). They do not depend on the page period, so the data is loaded when the section opens or the
+ * segment changes, and again only on request (`reload` asks the backend to recount). The table of another segment is
+ * never shown while loading.
  */
-export function useVisitCohorts(enabled: boolean = true) {
-  const [state, setState] = useState<{ data: AppMetricsVisitCohorts | null; loading: boolean; error: string | null }>({
+export function useVisitCohorts(segment: VisitCohortSegment, enabled: boolean = true) {
+  const [state, setState] = useState<{
+    data: AppMetricsVisitCohorts | null;
+    segment: VisitCohortSegment;
+    loading: boolean;
+    error: string | null;
+  }>({
     data: null,
+    segment,
     loading: false,
     error: null,
   });
@@ -238,10 +247,16 @@ export function useVisitCohorts(enabled: boolean = true) {
     const load = async () => {
       const refresh = forceRefreshRef.current;
       forceRefreshRef.current = false;
-      setState((previous) => ({ ...previous, loading: true, error: null }));
+      setState((previous) => ({
+        ...previous,
+        data: previous.segment === segment ? previous.data : null,
+        segment,
+        loading: true,
+        error: null,
+      }));
       try {
-        const data = await analyticsApi.getVisitCohorts(refresh, controller.signal);
-        setState({ data, loading: false, error: null });
+        const data = await analyticsApi.getVisitCohorts(segment, refresh, controller.signal);
+        setState({ data, segment, loading: false, error: null });
       } catch (error) {
         if (controller.signal.aborted) {
           return;
@@ -256,12 +271,14 @@ export function useVisitCohorts(enabled: boolean = true) {
     return () => {
       controller.abort();
     };
-  }, [enabled, reloadKey]);
+  }, [enabled, segment, reloadKey]);
+
+  const current = state.segment === segment;
 
   return {
-    data: state.data,
-    error: state.error,
-    loading: enabled && (state.loading || (state.data === null && state.error === null)),
+    data: current ? state.data : null,
+    error: current ? state.error : null,
+    loading: enabled && (!current || state.loading || (state.data === null && state.error === null)),
     reload: () => {
       forceRefreshRef.current = true;
       setReloadKey((value) => value + 1);

@@ -5,7 +5,7 @@ import { CSSProperties, useMemo, useState } from "react";
 import { Skeleton } from "@/features/common/components/ui/Skeleton";
 import { downloadCsv, formatMonthTitle, formatNumber, formatPercent, formatShortDateTime } from "../app-metrics-format";
 import { useVisitCohorts } from "../hooks";
-import { AnalyticsCountry, AppMetricsVisitCohorts, VisitCohort } from "../types";
+import { AnalyticsCountry, AppMetricsVisitCohorts, VisitCohort, VisitCohortSegment } from "../types";
 import { ErrorBanner } from "./error-banner";
 import { Segmented } from "./Segmented";
 
@@ -16,7 +16,83 @@ const MODES: { value: Mode; label: string; title: string }[] = [
   { value: "intervals", label: "По интервалам", title: "Когда именно гости вернулись в первый раз" },
 ];
 
+const SEGMENTS: { value: VisitCohortSegment; label: string; title: string }[] = [
+  { value: "new", label: "Новые гости", title: "Новые гости и их второй визит" },
+  { value: "bonus", label: "Тратят бонусы", title: "Гости, которые списывают бонусы в день визита, и их повторная трата" },
+  { value: "coupon", label: "Купоны", title: "Гости, которые использовали купон в день визита, и повторное использование купона" },
+];
+
 const COUNTRY_TITLES: Record<AnalyticsCountry, string> = { kz: "Казахстан", uz: "Узбекистан", all: "Обе страны" };
+
+/** Wording that differs between the cohorts; the table itself is the same. */
+type Copy = {
+  heading: string;
+  subtitle: string;
+  guestsTitle: string;
+  empty: string;
+  caption: string;
+  withinTitle: (days: number) => string;
+  intervalTitle: (label: string) => string;
+  notReturnedTitle: string;
+  /** What the "within N days" columns are counted from. */
+  anchor: string;
+  note: string;
+  fileName: string;
+};
+
+const COPY: Record<VisitCohortSegment, Copy> = {
+  new: {
+    heading: "Возврат новых гостей на второй визит",
+    subtitle: "когорты с января 2026 по месяцу первого визита",
+    guestsTitle: "Гости, чей первый визит пришёлся на этот месяц",
+    empty: "Новых гостей в этой стране с января 2026 нет.",
+    caption: "Возврат новых гостей на второй визит по месяцу первого визита",
+    withinTitle: (days) => `Вернулись в течение ${days} дней после первого визита`,
+    intervalTitle: (label) => `Вернулись в первый раз через ${label}`,
+    notReturnedTitle: "Пока не пришли второй раз",
+    anchor: "первого визита",
+    note:
+      "Когорта — гости, у которых первый визит в парк пришёлся на этот месяц; гости определяются по номеру телефона. Кто бывал в парках раньше 2026 года, в когорты не входит. " +
+      "Визит — день, в который у гостя есть запись о визите в парк по оплаченному заказу (заказы без такой записи не считаются); второй визит — следующий такой день, а не второй заказ в тот же день. Страна когорты — по парку первого визита, " +
+      "а вернуться гость мог в любой парк.",
+    fileName: "visit-cohorts",
+  },
+  bonus: {
+    heading: "Возврат гостей, которые тратят бонусы, на повторную трату",
+    subtitle: "когорты с января 2026 по месяцу первой траты бонусов",
+    guestsTitle: "Гости, которые впервые потратили бонусы в этом месяце",
+    empty: "Гостей, потративших бонусы с января 2026, в этой стране нет.",
+    caption: "Повторная трата бонусов по месяцу первой траты",
+    withinTitle: (days) => `Снова потратили бонусы в течение ${days} дней после первой траты`,
+    intervalTitle: (label) => `Снова потратили бонусы через ${label}`,
+    notReturnedTitle: "Пока не тратили бонусы второй раз",
+    anchor: "первой траты",
+    note:
+      "Когорта — гости, у которых первая трата бонусов за всё время пришлась на этот месяц; гости определяются по номеру телефона. Кто тратил бонусы раньше 2026 года, в когорты не входит. " +
+      "Трата — день, в который у гостя списаны бонусы (сумма списаний за день больше нуля, возврат покупки её отменяет, а перевод бонусов другому гостю тратой не считается) и он был в парке: есть визит по оплаченному заказу или оплаченный заказ этого гостя с кассы парка (розница, ПО парка, касса самообслуживания). " +
+      "Заказы из приложения, с сайта и из ресторана присутствие в парке не подтверждают. Один день — одна трата, сколько бы в нём ни было заказов и списаний. " +
+      "Возврат — следующий такой день с тратой бонусов; визит, на котором гость заплатил только деньгами, возвратом не считается. Страна когорты — по парку первой траты, а вернуться гость мог в любой парк.",
+    fileName: "bonus-cohorts",
+  },
+  coupon: {
+    heading: "Возврат гостей, которые используют купоны, на повторное использование купона",
+    subtitle: "когорты с января 2026 по месяцу первого использования купона",
+    guestsTitle: "Гости, которые впервые использовали купон в этом месяце",
+    empty: "Гостей, использовавших купон с января 2026, в этой стране нет.",
+    caption: "Повторное использование купона по месяцу первого использования",
+    withinTitle: (days) => `Снова использовали купон в течение ${days} дней после первого раза`,
+    intervalTitle: (label) => `Снова использовали купон через ${label}`,
+    notReturnedTitle: "Пока не использовали купон второй раз",
+    anchor: "первого использования",
+    note:
+      "Когорта — гости, у которых первое использование купона за всё время пришлось на этот месяц; гости определяются по номеру телефона. Кто использовал такой купон раньше 2026 года, в когорты не входит. " +
+      "Считаются применённые купоны тех же акций, что на вкладке «Купоны». День использования — дата, когда купон был применён, а если её нет, то дата заказа, по которому он применён; купон без даты и без заказа в расчёт не попадает. Гость — тот, кто оформил этот заказ, а если заказа нет, то владелец купона. " +
+      "Гость должен быть в парке в этот день: есть визит по оплаченному заказу или оплаченный заказ этого гостя с кассы парка (розница, ПО парка, касса самообслуживания). " +
+      "Заказы из приложения, с сайта и из ресторана присутствие в парке не подтверждают. Один день — одно использование, сколько бы купонов в нём ни было. " +
+      "Возврат — следующий такой день с купоном; визит, на котором гость купон не использовал, возвратом не считается. Страна когорты — по парку первого дня с купоном, а вернуться гость мог в любой парк.",
+    fileName: "coupon-cohorts",
+  },
+};
 
 const TH = "sticky top-0 z-10 bg-white px-3 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500 sm:px-4";
 const TD = "px-3 py-2 text-right tabular-nums text-slate-700 sm:px-4";
@@ -33,12 +109,12 @@ type Column = {
   shaded: boolean;
 };
 
-function columnsFor(mode: Mode, data: AppMetricsVisitCohorts): Column[] {
+function columnsFor(mode: Mode, data: AppMetricsVisitCohorts, copy: Copy): Column[] {
   if (mode === "cumulative") {
     return data.cumulative_days.map((days) => ({
       key: `d${days}`,
       label: `≤${days} дн.`,
-      title: `Вернулись в течение ${days} дней после первого визита`,
+      title: copy.withinTitle(days),
       count: (cohort) => cohort.cumulative[String(days)] ?? null,
       shaded: true,
     }));
@@ -47,14 +123,14 @@ function columnsFor(mode: Mode, data: AppMetricsVisitCohorts): Column[] {
     ...data.buckets.map((bucket) => ({
       key: bucket.key,
       label: bucket.label,
-      title: `Вернулись в первый раз через ${bucket.label}`,
+      title: copy.intervalTitle(bucket.label),
       count: (cohort: VisitCohort) => cohort.intervals[bucket.key] ?? 0,
       shaded: true,
     })),
     {
       key: "not_returned",
       label: "Ещё не вернулись",
-      title: "Пока не пришли второй раз",
+      title: copy.notReturnedTitle,
       count: (cohort: VisitCohort) => cohort.intervals.not_returned ?? 0,
       shaded: false,
     },
@@ -109,12 +185,14 @@ function TableSkeleton() {
 }
 
 export function VisitCohortsSection({ country }: { country: AnalyticsCountry }) {
-  const cohorts = useVisitCohorts();
+  const [segment, setSegment] = useState<VisitCohortSegment>("new");
+  const cohorts = useVisitCohorts(segment);
   const data = cohorts.data;
   const [mode, setMode] = useState<Mode>("cumulative");
+  const copy = COPY[segment];
 
   const rows = useMemo(() => (data ? data[country] : []), [data, country]);
-  const columns = useMemo(() => (data ? columnsFor(mode, data) : []), [data, mode]);
+  const columns = useMemo(() => (data ? columnsFor(mode, data, copy) : []), [data, mode, copy]);
   const scales = useMemo(() => columnScales(columns, rows), [columns, rows]);
   const hasGuests = rows.some((cohort) => cohort.users > 0);
 
@@ -129,7 +207,7 @@ export function VisitCohortsSection({ country }: { country: AnalyticsCountry }) 
         return count === null ? ["—", "—"] : [formatPercent(count, cohort.users), count];
       }),
     ]);
-    downloadCsv(`visit-cohorts-${country}-${mode}.csv`, [header, ...lines]);
+    downloadCsv(`${copy.fileName}-${country}-${mode}.csv`, [header, ...lines]);
   }
 
   return (
@@ -137,12 +215,15 @@ export function VisitCohortsSection({ country }: { country: AnalyticsCountry }) 
       <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-4 sm:px-6">
         <div>
           <h3 id="visit-cohorts-title" className="text-base font-semibold text-slate-950">
-            Возврат новых гостей на второй визит
+            {copy.heading}
           </h3>
-          <p className="mt-0.5 text-sm text-slate-500">{COUNTRY_TITLES[country]} · когорты с января 2026 по месяцу первого визита</p>
+          <p className="mt-0.5 text-sm text-slate-500">
+            {COUNTRY_TITLES[country]} · {copy.subtitle}
+          </p>
           {data ? <p className="mt-1 text-xs font-medium text-slate-500">Данные на {formatShortDateTime(data.generated_at ?? "")}</p> : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Segmented options={SEGMENTS} value={segment} onChange={setSegment} label="Какие гости в когорте" hideLabel />
           <Segmented options={MODES} value={mode} onChange={setMode} label="Вид таблицы возвратов" hideLabel />
           <button type="button" onClick={cohorts.reload} disabled={cohorts.loading} className={BUTTON}>
             <svg aria-hidden="true" className={`h-4 w-4 ${cohorts.loading ? "animate-spin" : ""}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
@@ -168,19 +249,19 @@ export function VisitCohortsSection({ country }: { country: AnalyticsCountry }) 
 
       {data === null && cohorts.loading ? <TableSkeleton /> : null}
 
-      {data && !hasGuests ? <p className="border-t border-slate-100 px-5 py-12 text-center text-sm text-slate-500">Новых гостей в этой стране с января 2026 нет.</p> : null}
+      {data && !hasGuests ? <p className="border-t border-slate-100 px-5 py-12 text-center text-sm text-slate-500">{copy.empty}</p> : null}
 
       {data && hasGuests ? (
         <>
-          <div className={`overflow-x-auto border-t border-slate-100 transition-opacity ${cohorts.loading ? "opacity-60" : ""}`} tabIndex={0} aria-label="Когорты новых гостей">
+          <div className={`overflow-x-auto border-t border-slate-100 transition-opacity ${cohorts.loading ? "opacity-60" : ""}`} tabIndex={0} aria-label={copy.heading}>
             <table className="w-full text-sm" style={{ minWidth: `${160 + 96 * (columns.length + 1)}px` }}>
-              <caption className="sr-only">Возврат новых гостей на второй визит по месяцу первого визита</caption>
+              <caption className="sr-only">{copy.caption}</caption>
               <thead>
                 <tr className="border-b border-slate-100">
                   <th scope="col" className={`${TH} left-0 z-20 min-w-[10rem] !text-left`}>
                     Когорта
                   </th>
-                  <th scope="col" className={TH} title="Гости, чей первый визит пришёлся на этот месяц">
+                  <th scope="col" className={TH} title={copy.guestsTitle}>
                     Гостей
                   </th>
                   {columns.map((column) => (
@@ -207,11 +288,9 @@ export function VisitCohortsSection({ country }: { country: AnalyticsCountry }) 
             </table>
           </div>
           <p className="border-t border-slate-100 px-5 py-3 text-xs leading-relaxed text-slate-500">
-            Когорта — гости, у которых первый визит в парк пришёлся на этот месяц; гости определяются по номеру телефона. Кто бывал в парках раньше 2026 года, в когорты не входит.
-            Визит — день, в который у гостя есть запись о визите в парк по оплаченному заказу (заказы без такой записи не считаются); второй визит — следующий такой день, а не второй заказ в тот же день. Страна когорты — по парку первого визита,
-            а вернуться гость мог в любой парк.{" "}
+            {copy.note}{" "}
             {mode === "cumulative"
-              ? "«≤30 дн.» — какая часть когорты вернулась не позже чем через 30 дней после первого визита. Прочерк значит, что для всей когорты ещё не прошёл этот срок, а не что никто не вернулся."
+              ? `«≤30 дн.» — какая часть когорты вернулась не позже чем через 30 дней после ${copy.anchor}. Прочерк значит, что для всей когорты ещё не прошёл этот срок, а не что никто не вернулся.`
               : "Каждый гость попадает только в один интервал — по тому, через сколько дней он вернулся в первый раз. У свежих когорт большая часть в «Ещё не вернулись» просто потому, что не прошло времени."}
           </p>
         </>

@@ -158,17 +158,23 @@ export type AppEvents = {
   generated_at: string;
 };
 
+/**
+ * `new` - new guests and their second visit; `bonus` - guests who spend bonuses and their next spending visit;
+ * `coupon` - guests who use coupons and their next visit with a used coupon.
+ */
+export type VisitCohortSegment = "new" | "bonus" | "coupon";
+
 export type VisitCohort = {
-  /** First day of the month of the guests' first visit. */
+  /** First day of the month of the guests' first visit (for `bonus`/`coupon`: the first visit with a write-off / a used coupon). */
   month: string;
   in_progress: boolean;
-  /** New guests whose first visit was in this month. */
+  /** Guests whose first (spending) visit was in this month. */
   users: number;
   /** Of them, guests who have come back at least once. */
   returned: number;
   /** Guests back within N days of the first visit, `null` until the whole cohort has had N days. */
   cumulative: Record<string, number | null>;
-  /** Guests by the interval of the second visit, plus `not_returned`. */
+  /** Guests by the interval of the second (spending) visit, plus `not_returned`. */
   intervals: Record<string, number>;
 };
 
@@ -178,6 +184,7 @@ export type VisitCohortBucket = {
 };
 
 export type AppMetricsVisitCohorts = AppMetricsMetadata & {
+  segment: VisitCohortSegment;
   start_date: string;
   cumulative_days: number[];
   buckets: VisitCohortBucket[];

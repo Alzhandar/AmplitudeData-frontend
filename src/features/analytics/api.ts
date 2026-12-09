@@ -4,6 +4,7 @@ import {
   AppEventsQuery,
   AppMetricsCoupons,
   AppMetricsVisitCohorts,
+  VisitCohortSegment,
   AppMetricsQuery,
   AppMetricsRegistrations,
   AppMetricsStoreStats,
@@ -66,10 +67,10 @@ export const analyticsApi = {
     );
   },
 
-  getVisitCohorts(refresh = false, signal?: AbortSignal): Promise<AppMetricsVisitCohorts> {
+  getVisitCohorts(segment: VisitCohortSegment, refresh = false, signal?: AbortSignal): Promise<AppMetricsVisitCohorts> {
     return apiClient.get<AppMetricsVisitCohorts>(
       "/amplitude/app-metrics/visit-cohorts/",
-      refresh ? { refresh: 1 } : {},
+      refresh ? { segment, refresh: 1 } : { segment },
       signal,
     );
   },
