@@ -54,11 +54,9 @@ const DOWNLOADS_INFO: Record<StoreSelection, string> = {
   google_play: "На сколько устройств за день установили приложение из Google Play (отчёт Google «Установки», колонка «Daily Device Installs»).",
 };
 
-const TOTAL_INFO: Record<StoreSelection, string> = {
-  all: "Все скачивания вместе. У App Store это первые и повторные загрузки («Все загрузки» в App Store Connect), у Google Play — установки на устройства: отдельной цифры повторных Google не присылает.",
-  app_store: "Первые и повторные загрузки вместе — «Все загрузки» в App Store Connect (отчёт Apple «Загрузки приложения»). Восстановления приложения на новом устройстве и обновления Apple сюда не включает. Отчёт есть не с начала времён: см. сноску под таблицей.",
-  google_play: "",
-};
+/** Shown for App Store only: Google's reports for export have no repeat downloads. */
+const TOTAL_INFO =
+  "Первые и повторные загрузки вместе — «Все загрузки» в App Store Connect (отчёт Apple «Загрузки приложения»). Восстановления приложения на новом устройстве и обновления Apple сюда не включает. Отчёт есть не с начала времён: см. сноску под таблицей.";
 
 const DELETIONS_INFO: Record<StoreSelection, string> = {
   all: "Сумма двух магазинов. У App Store это только пользователи, которые разрешили делиться данными об использовании, у Google Play — пользователи, удалившие приложение за день. Сумма — ориентир, точнее смотреть по каждому магазину.",
@@ -105,7 +103,7 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
   const totalPartial = totalsSpan ? figurePartial("total", totalsSpan, coverage, store) : false;
   // Downloads are known but Apple's repeat downloads are not: the total cannot be told, it is not a zero.
   const totalUnknown = totals !== null && totals.downloads !== null && totals.total === null;
-  const showTotal = store !== "google_play";
+  const showTotal = store === "app_store";
   const firstLoad = stats.loading && data === null;
   const notSynced = data !== null && data.stores_synced_at === null;
   // A single store with no saved day at all: it is not connected yet or has not been loaded.
@@ -127,7 +125,6 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
         pickCell(source, "app_store").total ?? "",
         google.downloads ?? "",
         both.downloads ?? "",
-        both.total ?? "",
         apple.deletions ?? "",
         google.deletions ?? "",
         both.deletions ?? "",
@@ -141,7 +138,6 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
         "Общие скачивания App Store",
         "Скачивания Google Play",
         "Скачивания обоих магазинов",
-        "Общие скачивания обоих магазинов",
         "Удаления App Store",
         "Удаления Google Play",
         "Удаления всего",
@@ -218,11 +214,9 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
                   ? totalFrom
                     ? `повторные скачивания Apple есть с ${formatFullDate(totalFrom)}`
                     : "повторные скачивания Apple ещё не загружены"
-                  : store === "all"
-                    ? split((figures) => figures.total)
-                    : "первые и повторные скачивания"
+                  : "первые и повторные скачивания"
               }
-              info={TOTAL_INFO[store]}
+              info={TOTAL_INFO}
             />
           ) : null}
           <KpiTile
@@ -318,13 +312,15 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
               {store !== "google_play" ? (
                 <>
                   <p>
-                    App Store: скачивания — «Первые загрузки», общие скачивания — «Все загрузки» (первые вместе с повторными), как в App Store Connect → Аналитика. Источник — отчёт Apple «Загрузки приложения»; восстановления приложения на новом устройстве и обновления в него не входят. Дни считаются по времени Apple (тихоокеанское), поэтому граница суток отличается от алматинской.
+                    App Store: скачивания — «Первые загрузки»{store === "app_store" ? ", общие скачивания — «Все загрузки» (первые вместе с повторными)" : ""}, как в App Store Connect → Аналитика. Источник — отчёт Apple «Загрузки приложения»; восстановления приложения на новом устройстве и обновления в него не входят. Дни считаются по времени Apple (тихоокеанское), поэтому граница суток отличается от алматинской.
                   </p>
-                  <p>
-                    {coverage?.app_store.total_from
-                      ? `Этот отчёт есть с ${formatFullDate(coverage.app_store.total_from)}. За более ранние дни скачивания взяты из отчёта «Продажи и тренды» (расхождение с App Store Connect — единицы), а общих скачиваний нет; период, в который попала эта дата, помечен звёздочкой и посчитан не полностью.`
-                      : "Отчёт Apple «Загрузки приложения» ещё не загружен: пока скачивания взяты из отчёта «Продажи и тренды», а общих скачиваний нет."}
-                  </p>
+                  {store === "app_store" ? (
+                    <p>
+                      {coverage?.app_store.total_from
+                        ? `Этот отчёт есть с ${formatFullDate(coverage.app_store.total_from)}. За более ранние дни скачивания взяты из отчёта «Продажи и тренды» (расхождение с App Store Connect — единицы), а общих скачиваний нет; период, в который попала эта дата, помечен звёздочкой и посчитан не полностью.`
+                        : "Отчёт Apple «Загрузки приложения» ещё не загружен: пока скачивания взяты из отчёта «Продажи и тренды», а общих скачиваний нет."}
+                    </p>
+                  ) : null}
                   <p>
                     App Store: удаления — отчёт Apple «Установки и удаления».
                     {coverage?.app_store.deletions_from ? ` В нём данные есть с ${formatFullDate(coverage.app_store.deletions_from)}; период, в который эта дата попала, помечен звёздочкой и посчитан не полностью.` : ""}
@@ -335,11 +331,14 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
               {store !== "app_store" ? (
                 <p>
                   Google Play: скачивания — число устройств, на которые приложение установили за день, удаления — число пользователей, удаливших его за день (помесячные отчёты Google «Установки»).
-                  Отдельной цифры повторных скачиваний Google не присылает, поэтому в «Общих скачиваниях» у него те же установки. Дни считаются по датам отчёта Google, а не по алматинским суткам.
+                  Дни считаются по датам отчёта Google, а не по алматинским суткам.
                 </p>
               ) : null}
               {store === "all" ? (
-                <p>«Все магазины» — сумма двух магазинов. Они считают по-разному (см. выше), поэтому сумму стоит читать как ориентир, а точные цифры смотреть по каждому магазину отдельно.</p>
+                <p>
+                  «Все магазины» — сумма двух магазинов. Они считают по-разному (см. выше), поэтому сумму стоит читать как ориентир, а точные цифры смотреть по каждому магазину отдельно.
+                  «Общие скачивания» здесь не показаны: повторные загрузки есть только у App Store (они видны в режиме App Store), и сумма с установками Google была бы несравнимой.
+                </p>
               ) : null}
               <p>Последние 1–2 дня магазины присылают с задержкой и потом уточняют, поэтому текущий период всегда неполный.
                 {data.stores_synced_at ? ` Загружено ${formatShortDateTime(data.stores_synced_at)}.` : ""}

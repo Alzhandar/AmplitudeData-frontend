@@ -32,7 +32,7 @@ export const STORE_METRICS: StoreMetricMeta[] = [
     key: "total",
     label: "Общие скачивания",
     color: "#008a17",
-    hint: "Все скачивания вместе: первые и повторные (повторно скачали ранее загруженное приложение). Повторные есть только у App Store",
+    hint: "Первые и повторные загрузки App Store вместе («Все загрузки» в App Store Connect)",
   },
   {
     key: "deletions",
@@ -54,9 +54,13 @@ export const STORE_TITLES: Record<StoreSelection, string> = { all: "Все ма�
 
 const STORE_KEYS: StoreKey[] = ["app_store", "google_play"];
 
-/** Google Play has no repeat downloads, so its total would repeat the downloads: that metric is for the other selections. */
+/**
+ * The total (first-time plus repeat downloads) is shown for App Store only. Google's reports for export have no repeat
+ * downloads, and adding Apple's total to Google's first-time installs would not be comparable, so both-stores and
+ * Google Play show downloads and deletions.
+ */
 export function metricsFor(store: StoreSelection): StoreMetricMeta[] {
-  return store === "google_play" ? STORE_METRICS.filter((metric) => metric.key !== "total") : STORE_METRICS;
+  return store === "app_store" ? STORE_METRICS : STORE_METRICS.filter((metric) => metric.key !== "total");
 }
 
 export const EMPTY_STORE_CELL: StoreStatsCell = { downloads: null, redownloads: null, total: null, deletions: null };
@@ -68,8 +72,7 @@ function sumKnown(values: (number | null | undefined)[]): number | null {
 
 /**
  * The figures of the chosen store, or of both stores added together; a figure stays null while no store has it.
- * Both stores together have a total only when every store that has downloads also knows its total: a store whose
- * repeat downloads are not reported yet would otherwise make the sum silently smaller than the real one.
+ * Both stores together have no total: only App Store reports repeat downloads (see metricsFor).
  */
 export function pickCell(source: StoreStatsByStore<StoreStatsCell>, store: StoreSelection): StoreFigures {
   if (store !== "all") {
@@ -77,10 +80,9 @@ export function pickCell(source: StoreStatsByStore<StoreStatsCell>, store: Store
     return { downloads: cell.downloads, total: cell.total ?? null, deletions: cell.deletions };
   }
   const cells = STORE_KEYS.map((key) => source[key] ?? EMPTY_STORE_CELL);
-  const totalUnknown = cells.some((cell) => cell.downloads !== null && (cell.total ?? null) === null);
   return {
     downloads: sumKnown(cells.map((cell) => cell.downloads)),
-    total: totalUnknown ? null : sumKnown(cells.map((cell) => cell.total)),
+    total: null,
     deletions: sumKnown(cells.map((cell) => cell.deletions)),
   };
 }
