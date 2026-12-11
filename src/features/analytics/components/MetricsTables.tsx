@@ -90,7 +90,7 @@ function RegistrationsPanel({ data, country, rowLimit }: { data: AppMetricsRegis
             <th scope="col" className={`${TH} left-0 z-20 !text-left`}>Период</th>
             <th scope="col" className={TH}>Всего</th>
             <th scope="col" className={TH} title="Регистрации с устройств сотрудников">Исключено</th>
-            <th scope="col" className={TH}>Целевые</th>
+            <th scope="col" className={TH}>Регистрации</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
@@ -119,7 +119,7 @@ function RegistrationsPanel({ data, country, rowLimit }: { data: AppMetricsRegis
         </tfoot>
       </PeriodsScroll>
       <Notes>
-        «Исключено» — регистрации с устройств сотрудников: iPhone, на котором за неделю создано 5 и более аккаунтов. «Целевые» — все остальные. Неделя — с понедельника по воскресенье.
+        «Исключено» — регистрации с устройств сотрудников: iPhone, на котором за неделю создано 5 и более аккаунтов. «Регистрации» — все остальные. Неделя — с понедельника по воскресенье.
       </Notes>
     </>
   );
@@ -195,7 +195,7 @@ function registrationsCsv(data: AppMetricsRegistrations, country: AnalyticsCount
     ];
   });
   downloadCsv(`registrations-${country}-${data.group_by}-${data.start_date}-${data.end_date}.csv`, [
-    ["Период", "Всего", "Исключено (устройства сотрудников)", "Целевые"],
+    ["Период", "Всего", "Исключено (устройства сотрудников)", "Регистрации"],
     ...lines,
     ["Итого", totals.registrations, totals.excluded, totals.valid],
   ]);

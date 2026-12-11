@@ -198,7 +198,7 @@ export function MetricsSection({ country, range, groupBy, onGroupByChange, onApp
         <div className="grid grid-cols-2 gap-px border-b border-slate-100 bg-slate-100 xl:grid-cols-4">
           <KpiTile
             loading={firstLoad}
-            label="Целевые регистрации"
+            label="Регистрации"
             value={regTotals ? formatNumber(regTotals.valid) : "—"}
             delta={delta(regTotals?.valid, previousRegTotals?.valid)}
             hint={regTotals ? `из ${formatNumber(regTotals.registrations)} всего · исключено ${formatNumber(regTotals.excluded)}` : undefined}

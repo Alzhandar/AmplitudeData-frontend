@@ -17,6 +17,7 @@ import {
   STORE_GROUP_TITLES,
   STORE_OPTIONS,
   STORE_TITLES,
+  StoreFigures,
   deletionsPartial,
   downloadsThrough,
   pickCell,
@@ -49,6 +50,12 @@ const DOWNLOADS_INFO: Record<StoreSelection, string> = {
   all: "Сумма двух магазинов. App Store — первые скачивания (отчёт «Продажи и тренды»), Google Play — устройства, на которые приложение установили за день (отчёт Google «Установки»). Магазины считают по-разному, поэтому сумма — ориентир.",
   app_store: "Сколько раз приложение впервые скачали из App Store. Данные Apple («Продажи и тренды»), дни по времени Apple.",
   google_play: "На сколько устройств за день установили приложение из Google Play (отчёт Google «Установки», колонка «Daily Device Installs»).",
+};
+
+const TOTAL_INFO: Record<StoreSelection, string> = {
+  all: "Все скачивания вместе. У App Store это первые и повторные скачивания (переустановки и восстановления на уже знакомом устройстве), у Google Play — установки на устройства: отдельной цифры повторных Google не присылает.",
+  app_store: "Первые скачивания и повторные (переустановки и восстановления на уже знакомом устройстве) вместе — отчёт Apple «Продажи и тренды».",
+  google_play: "",
 };
 
 const DELETIONS_INFO: Record<StoreSelection, string> = {
@@ -86,48 +93,54 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
   const data = stats.data;
 
   const rows = useMemo(() => trimLeadingEmpty(data?.rows ?? [], store), [data, store]);
-  const totals: StoreStatsCell | null = data ? pickCell(data.totals, store) : null;
+  const totals: StoreFigures | null = data ? pickCell(data.totals, store) : null;
   const appStoreTotals = data ? pickCell(data.totals, "app_store") : null;
   const googleTotals = data ? pickCell(data.totals, "google_play") : null;
   const coverage = data?.coverage;
   const through = downloadsThrough(coverage, store);
-  const showRedownloads = store !== "google_play";
+  const showTotal = store !== "google_play";
   const firstLoad = stats.loading && data === null;
   const notSynced = data !== null && data.stores_synced_at === null;
   // A single store with no saved day at all: it is not connected yet or has not been loaded.
   const storeEmpty = data !== null && store !== "all" && !coverage?.[store]?.downloads_from && !coverage?.[store]?.deletions_from;
   const rangeText = `${formatFullDate(range.start)} – ${formatFullDate(range.end)}`;
   const summary = `Скачивания и удаления приложения, ${STORE_TITLES[store]}, ${STORE_GROUP_TITLES[groupBy]}, ${rangeText}`;
-  const split = (pick: (cell: StoreStatsCell) => number | null): string =>
+  const split = (pick: (figures: StoreFigures) => number | null): string =>
     appStoreTotals && googleTotals ? `App Store ${count(pick(appStoreTotals))} · Google Play ${count(pick(googleTotals))}` : "";
 
   function exportCsv() {
     if (!data) return;
     // The file always has both stores side by side, whatever the page shows.
-    const line = (label: string, apple: StoreStatsCell, google: StoreStatsCell) => [
-      label,
-      apple.downloads ?? "",
-      google.downloads ?? "",
-      pickCell({ app_store: apple, google_play: google }, "all").downloads ?? "",
-      apple.redownloads ?? "",
-      apple.deletions ?? "",
-      google.deletions ?? "",
-      pickCell({ app_store: apple, google_play: google }, "all").deletions ?? "",
-    ];
+    const line = (label: string, apple: StoreStatsCell, google: StoreStatsCell) => {
+      const source = { app_store: apple, google_play: google };
+      const both = pickCell(source, "all");
+      return [
+        label,
+        apple.downloads ?? "",
+        pickCell(source, "app_store").total ?? "",
+        google.downloads ?? "",
+        both.downloads ?? "",
+        both.total ?? "",
+        apple.deletions ?? "",
+        google.deletions ?? "",
+        both.deletions ?? "",
+      ];
+    };
     const empty: StoreStatsCell = { downloads: null, redownloads: null, deletions: null };
     downloadCsv(`store-stats-${groupBy}-${range.start}-${range.end}.csv`, [
       [
         "Период",
         "Скачивания App Store",
+        "Общие скачивания App Store",
         "Скачивания Google Play",
-        "Скачивания всего",
-        "Повторные скачивания App Store",
+        "Скачивания обоих магазинов",
+        "Общие скачивания обоих магазинов",
         "Удаления App Store",
         "Удаления Google Play",
         "Удаления всего",
       ],
       ...[...rows].reverse().map((row) => line(formatPeriodPlain(row.period_start, row.period_end, groupBy), row.app_store, row.google_play ?? empty)),
-      line("Итого", appStoreTotals ?? empty, googleTotals ?? empty),
+      line("Итого", data.totals.app_store ?? empty, data.totals.google_play ?? empty),
     ]);
   }
 
@@ -180,7 +193,7 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
           </p>
         ) : null}
 
-        <div className={`grid grid-cols-1 gap-px border-b border-slate-100 bg-slate-100 ${showRedownloads ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+        <div className={`grid grid-cols-1 gap-px border-b border-slate-100 bg-slate-100 ${showTotal ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
           <KpiTile
             loading={firstLoad}
             label="Скачивания"
@@ -188,13 +201,13 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
             hint={store === "all" ? split((cell) => cell.downloads) : store === "app_store" ? "первые установки из App Store" : "установки на устройства"}
             info={DOWNLOADS_INFO[store]}
           />
-          {showRedownloads ? (
+          {showTotal ? (
             <KpiTile
               loading={firstLoad}
-              label="Повторные скачивания"
-              value={totals ? count(totals.redownloads) : "—"}
-              hint={store === "all" ? "только App Store: Google такого не присылает" : "переустановки и восстановления"}
-              info="Приложение скачали снова на устройстве или аккаунте, где оно уже было. Это данные только App Store: Google Play отдельной цифры не присылает."
+              label="Общие скачивания"
+              value={totals ? count(totals.total) : "—"}
+              hint={store === "all" ? split((figures) => figures.total) : "первые и повторные скачивания"}
+              info={TOTAL_INFO[store]}
             />
           ) : null}
           <KpiTile
@@ -235,7 +248,7 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
                 <tr className="border-b border-slate-100">
                   <th scope="col" className="sticky left-0 top-0 z-20 bg-white px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 sm:px-5">Период</th>
                   <th scope="col" className={TH}>Скачивания</th>
-                  {showRedownloads ? <th scope="col" className={TH}>Повторные</th> : null}
+                  {showTotal ? <th scope="col" className={TH}>Общие скачивания</th> : null}
                   <th scope="col" className={TH}>Удаления</th>
                 </tr>
               </thead>
@@ -254,7 +267,7 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
                         ) : null}
                       </th>
                       <td className={TD}>{count(cell.downloads)}</td>
-                      {showRedownloads ? <td className={TD}>{count(cell.redownloads)}</td> : null}
+                      {showTotal ? <td className={TD}>{count(cell.total)}</td> : null}
                       <td className={TD} title={partialDeletions ? "Удаления есть не за весь период" : undefined}>
                         {count(cell.deletions)}
                         {partialDeletions ? <span aria-label="неполный период">*</span> : null}
@@ -267,7 +280,7 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
                 <tr className="sticky bottom-0 border-t border-slate-200 bg-slate-50 font-semibold text-slate-900">
                   <th scope="row" className="sticky left-0 bg-slate-50 px-4 py-3 text-left sm:px-5">Итого</th>
                   <td className={TD}>{totals ? count(totals.downloads) : "—"}</td>
-                  {showRedownloads ? <td className={TD}>{totals ? count(totals.redownloads) : "—"}</td> : null}
+                  {showTotal ? <td className={TD}>{totals ? count(totals.total) : "—"}</td> : null}
                   <td className={TD}>{totals ? count(totals.deletions) : "—"}</td>
                 </tr>
               </tfoot>
@@ -278,7 +291,7 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
             <div className="mt-2 space-y-1.5 text-xs leading-relaxed text-slate-500">
               {store !== "google_play" ? (
                 <>
-                  <p>App Store: скачивания и повторные скачивания — отчёт Apple «Продажи и тренды». Дни считаются по времени Apple (тихоокеанское), поэтому граница суток отличается от алматинской.</p>
+                  <p>App Store: скачивания — первые скачивания, общие скачивания — первые вместе с повторными (переустановки и восстановления на уже знакомом устройстве); оба числа — из отчёта Apple «Продажи и тренды». Дни считаются по времени Apple (тихоокеанское), поэтому граница суток отличается от алматинской.</p>
                   <p>
                     App Store: удаления — отчёт Apple «Установки и удаления».
                     {coverage?.app_store.deletions_from ? ` В нём данные есть с ${formatFullDate(coverage.app_store.deletions_from)}; период, в который эта дата попала, помечен звёздочкой и посчитан не полностью.` : ""}
@@ -289,7 +302,7 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
               {store !== "app_store" ? (
                 <p>
                   Google Play: скачивания — число устройств, на которые приложение установили за день, удаления — число пользователей, удаливших его за день (помесячные отчёты Google «Установки»).
-                  Отдельной цифры повторных скачиваний Google не присылает. Дни считаются по датам отчёта Google, а не по алматинским суткам.
+                  Отдельной цифры повторных скачиваний Google не присылает, поэтому в «Общих скачиваниях» у него те же установки. Дни считаются по датам отчёта Google, а не по алматинским суткам.
                 </p>
               ) : null}
               {store === "all" ? (

@@ -247,7 +247,7 @@ export function AnalyticsOverview({ country, range, groupBy, onOpenDetails }: { 
   const buyersDelta = delta(tix?.buyers, previousTix?.buyers);
   const moneyDelta = country === "all" ? null : delta(tix?.money, previousTix?.money);
   const insights = [
-    regDelta ? <>Целевые регистрации изменились на <strong>{regDelta}</strong> к предыдущему равному периоду.</> : null,
+    regDelta ? <>Регистрации изменились на <strong>{regDelta}</strong> к предыдущему равному периоду.</> : null,
     ticketsDelta ? <>Количество билетов изменилось на <strong>{ticketsDelta}</strong>.</> : null,
     buyersDelta ? <>Количество покупателей изменилось на <strong>{buyersDelta}</strong>.</> : null,
   ].filter(Boolean) as ReactNode[];
@@ -286,7 +286,7 @@ export function AnalyticsOverview({ country, range, groupBy, onOpenDetails }: { 
       {registrations.error || tickets.error ? <div className="space-y-2">{registrations.error ? <ErrorBanner message={`Регистрации: ${registrations.error}`} /> : null}{tickets.error ? <ErrorBanner message={`Продажи: ${tickets.error}`} /> : null}</div> : null}
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard loading={firstLoad} label="Целевые регистрации" value={reg ? formatNumber(reg.valid) : "—"} delta={regDelta} hint={reg ? `${formatNumber(reg.excluded)} исключено` : "за выбранный период"} info="Все регистрации, кроме аккаунтов с устройств сотрудников: iPhone, на котором за неделю создано пять и более аккаунтов." />
+        <KpiCard loading={firstLoad} label="Регистрации" value={reg ? formatNumber(reg.valid) : "—"} delta={regDelta} hint={reg ? `${formatNumber(reg.excluded)} исключено` : "за выбранный период"} info="Все регистрации, кроме аккаунтов с устройств сотрудников: iPhone, на котором за неделю создано пять и более аккаунтов." />
         <KpiCard loading={firstLoad} label="Билеты" value={tix ? formatNumber(tix.tickets) : "—"} delta={ticketsDelta} hint="без вычета возвратов" info="Билеты, купленные через мобильное приложение. Возвраты пока не вычитаются." />
         <KpiCard loading={firstLoad} label="Покупатели" value={tix ? formatNumber(tix.buyers) : "—"} delta={buyersDelta} hint="уникальные за период" info="Каждый гость считается один раз за весь выбранный период." />
         <KpiCard loading={firstLoad} label="Сумма заказов" value={moneyValue} delta={moneyDelta} hint="заказы с билетами" info="Полная сумма заказов, в которых есть билеты. Возвраты не вычитаются, поэтому это не чистая выручка." />

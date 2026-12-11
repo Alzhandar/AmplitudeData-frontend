@@ -129,7 +129,7 @@ export default function Home() {
               <SectionHeading
                 id="commerce-analytics-title"
                 title="Регистрации и продажи"
-                description="Подробная динамика целевых регистраций, покупателей, билетов и суммы заказов с билетами."
+                description="Подробная динамика регистраций, покупателей, билетов и суммы заказов с билетами."
               />
               <ScopeBadge country={country} />
             </div>
