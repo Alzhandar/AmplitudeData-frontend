@@ -167,6 +167,12 @@ export type AppEvents = {
  */
 export type VisitCohortSegment = "new" | "bonus" | "coupon" | "app" | "all_guests" | "bonus_all" | "coupon_all" | "app_all";
 
+/** What the guests of one table cell spent after their first day: money (sold orders minus refunds, without bonuses) and bonuses. */
+export type VisitCohortSpend = {
+  money: number;
+  bonus: number;
+};
+
 export type VisitCohort = {
   /** First day of the month of the guests' first visit (for `bonus`/`coupon`: the first visit with a write-off / a used coupon). */
   month: string;
@@ -179,6 +185,15 @@ export type VisitCohort = {
   cumulative: Record<string, number | null>;
   /** Guests by the interval of the second (spending) visit, plus `not_returned`. */
   intervals: Record<string, number>;
+  /**
+   * What the guests of each cell spent after their first day: «within N days» cells over days 1..N, interval cells over
+   * the days of the interval. `null` while the backend does not send it (an older BigData); a `null` cell is empty like
+   * its guest count.
+   */
+  spend: {
+    cumulative: Record<string, VisitCohortSpend | null>;
+    intervals: Record<string, VisitCohortSpend>;
+  } | null;
 };
 
 export type VisitCohortBucket = {
@@ -191,6 +206,8 @@ export type AppMetricsVisitCohorts = AppMetricsMetadata & {
   start_date: string;
   cumulative_days: number[];
   buckets: VisitCohortBucket[];
+  /** Currency of the money in each scope: tenge for Kazakhstan and both countries, sums for Uzbekistan. */
+  currency: Record<AnalyticsCountry, string>;
   kz: VisitCohort[];
   uz: VisitCohort[];
   all: VisitCohort[];

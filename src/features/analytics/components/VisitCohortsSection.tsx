@@ -3,9 +3,9 @@
 import { CSSProperties, useMemo, useState } from "react";
 
 import { Skeleton } from "@/features/common/components/ui/Skeleton";
-import { downloadCsv, formatMonthTitle, formatNumber, formatPercent, formatShortDateTime } from "../app-metrics-format";
+import { currencyLabel, downloadCsv, formatMonthTitle, formatNumber, formatPercent, formatShortDateTime } from "../app-metrics-format";
 import { useVisitCohorts } from "../hooks";
-import { AnalyticsCountry, AppMetricsVisitCohorts, VisitCohort, VisitCohortSegment } from "../types";
+import { AnalyticsCountry, AppMetricsVisitCohorts, VisitCohort, VisitCohortSegment, VisitCohortSpend } from "../types";
 import { ErrorBanner } from "./error-banner";
 import { Segmented } from "./Segmented";
 
@@ -222,6 +222,8 @@ type Column = {
   title: string;
   /** Guests of the cohort in this column; `null` when the cohort has not had enough time yet. */
   count: (cohort: VisitCohort) => number | null;
+  /** What these guests spent; `null` when the cell is empty, the backend does not send it or the column has none. */
+  spend: (cohort: VisitCohort) => VisitCohortSpend | null;
   /** The share is shaded; the "not returned yet" column is only a remainder and stays plain. */
   shaded: boolean;
 };
@@ -233,6 +235,7 @@ function columnsFor(mode: Mode, data: AppMetricsVisitCohorts, copy: Copy): Colum
       label: `≤${days} дн.`,
       title: copy.withinTitle(days),
       count: (cohort) => cohort.cumulative[String(days)] ?? null,
+      spend: (cohort) => cohort.spend?.cumulative[String(days)] ?? null,
       shaded: true,
     }));
   }
@@ -242,6 +245,7 @@ function columnsFor(mode: Mode, data: AppMetricsVisitCohorts, copy: Copy): Colum
       label: bucket.label,
       title: copy.intervalTitle(bucket.label),
       count: (cohort: VisitCohort) => cohort.intervals[bucket.key] ?? 0,
+      spend: (cohort: VisitCohort) => cohort.spend?.intervals[bucket.key] ?? null,
       shaded: true,
     })),
     {
@@ -249,6 +253,7 @@ function columnsFor(mode: Mode, data: AppMetricsVisitCohorts, copy: Copy): Colum
       label: "Ещё не вернулись",
       title: copy.notReturnedTitle,
       count: (cohort: VisitCohort) => cohort.intervals.not_returned ?? 0,
+      spend: () => null,
       shaded: false,
     },
   ];
@@ -273,8 +278,41 @@ function shade(share: number, scale: number): CSSProperties | undefined {
   return { backgroundColor: `rgba(79, 70, 229, ${alpha.toFixed(3)})` };
 }
 
-function CohortCell({ column, cohort, scale }: { column: Column; cohort: VisitCohort; scale: number }) {
+/** 1 234 567 → «1,2 млн», 45 300 → «45 тыс.», 350 → «350»: the cell is narrow, the exact figure is in the tooltip. */
+function formatCompact(value: number): string {
+  if (Math.abs(value) < 1000) return formatNumber(value);
+  const tiers: [number, string][] = [
+    [1e9, "млрд"],
+    [1e6, "млн"],
+    [1e3, "тыс."],
+  ];
+  for (const [size, label] of tiers) {
+    const scaled = value / size;
+    const text = scaled.toFixed(Math.abs(scaled) >= 100 ? 0 : 1);
+    // 999 960 is «1,0 млн» after rounding, not «1000 тыс.», so the bigger tier is taken as soon as the rounded figure reaches 1.
+    if (Math.abs(Number(text)) >= 1) return `${text.replace(".", ",").replace(/,0$/, "")} ${label}`;
+  }
+  return formatNumber(value);
+}
+
+function SpendLines({ spend, currency }: { spend: VisitCohortSpend; currency: string }) {
+  const money = currencyLabel(currency);
+  return (
+    <span
+      className="mt-1 block border-t border-slate-200/70 pt-1 text-xs leading-tight text-slate-500"
+      title={`Потратили деньгами: ${formatNumber(spend.money)} ${money}. Потратили бонусами: ${formatNumber(spend.bonus)} бонусов`}
+    >
+      <span className="block whitespace-nowrap">
+        {formatCompact(spend.money)} {money}
+      </span>
+      <span className="block whitespace-nowrap">{formatCompact(spend.bonus)} бон.</span>
+    </span>
+  );
+}
+
+function CohortCell({ column, cohort, scale, currency }: { column: Column; cohort: VisitCohort; scale: number; currency: string }) {
   const count = column.count(cohort);
+  const spend = column.spend(cohort);
   if (count === null) {
     return (
       <td className={`${TD} text-slate-300`} title="Для всей когорты ещё не прошёл этот срок">
@@ -287,6 +325,7 @@ function CohortCell({ column, cohort, scale }: { column: Column; cohort: VisitCo
     <td className={TD} style={column.shaded ? shade(share, scale) : undefined}>
       <span className="font-medium text-slate-900">{formatPercent(count, cohort.users)}</span>
       <span className="block text-xs text-slate-500">{formatNumber(count)}</span>
+      {spend ? <SpendLines spend={spend} currency={currency} /> : null}
     </td>
   );
 }
@@ -314,16 +353,28 @@ export function VisitCohortsSection({ country }: { country: AnalyticsCountry }) 
   const columns = useMemo(() => (data ? columnsFor(mode, data, copy) : []), [data, mode, copy]);
   const scales = useMemo(() => columnScales(columns, rows), [columns, rows]);
   const hasGuests = rows.some((cohort) => cohort.users > 0);
+  const hasSpend = rows.some((cohort) => Boolean(cohort.spend));
+  const currency = data?.currency?.[country] ?? (country === "uz" ? "UZS" : "KZT");
 
   function exportCsv() {
     if (!data) return;
-    const header = ["Когорта", "Гостей", ...columns.flatMap((column) => [`${column.label}, %`, `${column.label}, гостей`])];
+    const header = [
+      "Когорта",
+      "Гостей",
+      ...columns.flatMap((column) => [
+        `${column.label}, %`,
+        `${column.label}, гостей`,
+        ...(hasSpend ? [`${column.label}, потратили деньгами (${currencyLabel(currency)})`, `${column.label}, потратили бонусами`] : []),
+      ]),
+    ];
     const lines = rows.map((cohort) => [
       formatMonthTitle(cohort.month),
       cohort.users,
       ...columns.flatMap((column) => {
         const count = column.count(cohort);
-        return count === null ? ["—", "—"] : [formatPercent(count, cohort.users), count];
+        const spend = column.spend(cohort);
+        const spendCells = hasSpend ? (spend ? [spend.money, spend.bonus] : ["—", "—"]) : [];
+        return count === null ? ["—", "—", ...spendCells] : [formatPercent(count, cohort.users), count, ...spendCells];
       }),
     ]);
     downloadCsv(`${copy.fileName}-${country}-${mode}.csv`, [header, ...lines]);
@@ -403,7 +454,7 @@ export function VisitCohortsSection({ country }: { country: AnalyticsCountry }) 
                     </th>
                     <td className={`${TD} font-semibold text-slate-900`}>{formatNumber(cohort.users)}</td>
                     {columns.map((column) => (
-                      <CohortCell key={column.key} column={column} cohort={cohort} scale={scales[column.key] ?? 0} />
+                      <CohortCell key={column.key} column={column} cohort={cohort} scale={scales[column.key] ?? 0} currency={currency} />
                     ))}
                   </tr>
                 ))}
@@ -416,6 +467,15 @@ export function VisitCohortsSection({ country }: { country: AnalyticsCountry }) 
               ? `«≤30 дн.» — какая часть когорты вернулась не позже чем через 30 дней после ${copy.anchor}. Прочерк значит, что для всей когорты ещё не прошёл этот срок, а не что никто не вернулся.`
               : "Каждый гость попадает только в один интервал — по тому, через сколько дней он вернулся в первый раз. У свежих когорт большая часть в «Ещё не вернулись» просто потому, что не прошло времени."}
           </p>
+          {hasSpend ? (
+            <p className="border-t border-slate-100 px-5 py-3 text-xs leading-relaxed text-slate-500">
+              Под числом гостей — сколько эти гости потратили деньгами ({currencyLabel(currency)}) и бонусами (бон., один бонус — один тенге). Считаются траты после {copy.anchor}, сам день {copy.anchor} не входит.{" "}
+              {mode === "cumulative"
+                ? "В «≤30 дн.» — траты за дни с 1-го по 30-й, в «≤60 дн.» — с 1-го по 60-й, и так далее; считаются только гости, вернувшиеся к этому сроку."
+                : "В интервале — траты за дни этого интервала гостями, которые вернулись в первый раз в этом же интервале."}{" "}
+              Деньги — оплаченные заказы гостя в любом источнике за вычетом возвратов, без оплаты бонусами; заказы другой страны пересчитаны по курсу на день заказа. Бонусы — списания без переводов другим гостям. Полные цифры видно во всплывающей подсказке.
+            </p>
+          ) : null}
         </>
       ) : null}
     </article>
