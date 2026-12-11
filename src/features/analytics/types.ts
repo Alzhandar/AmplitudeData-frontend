@@ -160,10 +160,12 @@ export type AppEvents = {
 
 /**
  * `new` - new guests and their second visit; `bonus` - guests who spend bonuses and their next spending visit;
- * `coupon` - guests who use coupons and their next visit with a used coupon; `all_guests` - every guest with a visit
- * since January 2026, new or not, by the month of the first visit of the period.
+ * `coupon` - guests who were issued a coupon and their next day in the park; `app` - guests who come through the app.
+ * Each of them holds only guests for whom it happened for the first time ever in the period; the `all` kind of it
+ * (`all_guests` for the visits, `bonus_all`, `coupon_all`, `app_all`) holds every guest, new or not, by the first
+ * time of the period.
  */
-export type VisitCohortSegment = "new" | "bonus" | "coupon" | "app" | "all_guests";
+export type VisitCohortSegment = "new" | "bonus" | "coupon" | "app" | "all_guests" | "bonus_all" | "coupon_all" | "app_all";
 
 export type VisitCohort = {
   /** First day of the month of the guests' first visit (for `bonus`/`coupon`: the first visit with a write-off / a used coupon). */
