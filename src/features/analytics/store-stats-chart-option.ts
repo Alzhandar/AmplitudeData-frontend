@@ -3,7 +3,7 @@ import type { EChartsCoreOption } from "echarts/core";
 import { formatAxisLabel, formatNumber, formatPeriod } from "./app-metrics-format";
 import { compactNumber } from "./chart-option";
 import { CHART_INK } from "./chart-theme";
-import { StoreMetricKey, metricsFor, pickCell, deletionsPartial } from "./store-stats-data";
+import { StoreMetricKey, figurePartial, metricsFor, pickCell } from "./store-stats-data";
 import { AppMetricsGroupBy, StoreSelection, StoreStatsByStore, StoreStatsCoverage, StoreStatsRow } from "./types";
 
 export const STORE_CHART_HEIGHT = 340;
@@ -30,7 +30,8 @@ function tooltipHtml(input: StoreChartInput, index: number): string {
   const note = (text: string) => `<div style="color:${CHART_INK.muted};font-size:11px;margin-top:2px">${text}</div>`;
   const notes = [
     row.in_progress ? "период ещё идёт, последние дни магазин присылает с задержкой" : "",
-    deletionsPartial(row, input.coverage, input.store) ? "удаления есть не за весь период" : "",
+    figurePartial("total", row, input.coverage, input.store) ? "общие скачивания есть не за весь период" : "",
+    figurePartial("deletions", row, input.coverage, input.store) ? "удаления есть не за весь период" : "",
   ]
     .filter(Boolean)
     .map(note)

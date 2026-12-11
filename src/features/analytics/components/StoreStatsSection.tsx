@@ -18,7 +18,9 @@ import {
   STORE_OPTIONS,
   STORE_TITLES,
   StoreFigures,
-  deletionsPartial,
+  EMPTY_STORE_CELL,
+  figureFrom,
+  figurePartial,
   downloadsThrough,
   pickCell,
   trimLeadingEmpty,
@@ -47,14 +49,14 @@ const TD = "px-4 py-3 text-right tabular-nums text-slate-700 sm:px-5";
 const count = (value: number | null): string => (value === null ? "—" : formatNumber(value));
 
 const DOWNLOADS_INFO: Record<StoreSelection, string> = {
-  all: "Сумма двух магазинов. App Store — первые скачивания (отчёт «Продажи и тренды»), Google Play — устройства, на которые приложение установили за день (отчёт Google «Установки»). Магазины считают по-разному, поэтому сумма — ориентир.",
-  app_store: "Сколько раз приложение впервые скачали из App Store. Данные Apple («Продажи и тренды»), дни по времени Apple.",
+  all: "Сумма двух магазинов. App Store — первые загрузки (отчёт Apple «Загрузки приложения»), Google Play — устройства, на которые приложение установили за день (отчёт Google «Установки»). Магазины считают по-разному, поэтому сумма — ориентир.",
+  app_store: "Сколько раз приложение впервые скачали из App Store — «Первые загрузки» в App Store Connect (отчёт Apple «Загрузки приложения»), дни по времени Apple. За дни, которых в этом отчёте ещё нет, берутся «Продажи и тренды»: цифры совпадают с точностью до единиц.",
   google_play: "На сколько устройств за день установили приложение из Google Play (отчёт Google «Установки», колонка «Daily Device Installs»).",
 };
 
 const TOTAL_INFO: Record<StoreSelection, string> = {
-  all: "Все скачивания вместе. У App Store это первые и повторные скачивания (переустановки и восстановления на уже знакомом устройстве), у Google Play — установки на устройства: отдельной цифры повторных Google не присылает.",
-  app_store: "Первые скачивания и повторные (переустановки и восстановления на уже знакомом устройстве) вместе — отчёт Apple «Продажи и тренды».",
+  all: "Все скачивания вместе. У App Store это первые и повторные загрузки («Все загрузки» в App Store Connect), у Google Play — установки на устройства: отдельной цифры повторных Google не присылает.",
+  app_store: "Первые и повторные загрузки вместе — «Все загрузки» в App Store Connect (отчёт Apple «Загрузки приложения»). Восстановления приложения на новом устройстве и обновления Apple сюда не включает. Отчёт есть не с начала времён: см. сноску под таблицей.",
   google_play: "",
 };
 
@@ -98,6 +100,11 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
   const googleTotals = data ? pickCell(data.totals, "google_play") : null;
   const coverage = data?.coverage;
   const through = downloadsThrough(coverage, store);
+  const totalFrom = figureFrom("total", coverage, store);
+  const totalsSpan = data ? { ...data.totals, period_start: range.start, period_end: range.end } : null;
+  const totalPartial = totalsSpan ? figurePartial("total", totalsSpan, coverage, store) : false;
+  // Downloads are known but Apple's repeat downloads are not: the total cannot be told, it is not a zero.
+  const totalUnknown = totals !== null && totals.downloads !== null && totals.total === null;
   const showTotal = store !== "google_play";
   const firstLoad = stats.loading && data === null;
   const notSynced = data !== null && data.stores_synced_at === null;
@@ -126,7 +133,7 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
         both.deletions ?? "",
       ];
     };
-    const empty: StoreStatsCell = { downloads: null, redownloads: null, deletions: null };
+    const empty: StoreStatsCell = EMPTY_STORE_CELL;
     downloadCsv(`store-stats-${groupBy}-${range.start}-${range.end}.csv`, [
       [
         "Период",
@@ -205,8 +212,16 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
             <KpiTile
               loading={firstLoad}
               label="Общие скачивания"
-              value={totals ? count(totals.total) : "—"}
-              hint={store === "all" ? split((figures) => figures.total) : "первые и повторные скачивания"}
+              value={totals ? `${count(totals.total)}${totalPartial ? "*" : ""}` : "—"}
+              hint={
+                totalUnknown || totalPartial
+                  ? totalFrom
+                    ? `повторные скачивания Apple есть с ${formatFullDate(totalFrom)}`
+                    : "повторные скачивания Apple ещё не загружены"
+                  : store === "all"
+                    ? split((figures) => figures.total)
+                    : "первые и повторные скачивания"
+              }
               info={TOTAL_INFO[store]}
             />
           ) : null}
@@ -255,7 +270,8 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
               <tbody className="divide-y divide-slate-100">
                 {[...rows].reverse().map((row) => {
                   const { main, year } = formatPeriod(row.period_start, row.period_end, groupBy);
-                  const partialDeletions = deletionsPartial(row, coverage, store);
+                  const partialDeletions = figurePartial("deletions", row, coverage, store);
+                  const partialTotal = figurePartial("total", row, coverage, store);
                   const cell = pickCell(row, store);
                   return (
                     <tr key={row.period_start} className="group hover:bg-slate-50">
@@ -267,7 +283,12 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
                         ) : null}
                       </th>
                       <td className={TD}>{count(cell.downloads)}</td>
-                      {showTotal ? <td className={TD}>{count(cell.total)}</td> : null}
+                      {showTotal ? (
+                        <td className={TD} title={partialTotal ? "Общие скачивания есть не за весь период" : undefined}>
+                          {count(cell.total)}
+                          {partialTotal ? <span aria-label="неполный период">*</span> : null}
+                        </td>
+                      ) : null}
                       <td className={TD} title={partialDeletions ? "Удаления есть не за весь период" : undefined}>
                         {count(cell.deletions)}
                         {partialDeletions ? <span aria-label="неполный период">*</span> : null}
@@ -280,7 +301,12 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
                 <tr className="sticky bottom-0 border-t border-slate-200 bg-slate-50 font-semibold text-slate-900">
                   <th scope="row" className="sticky left-0 bg-slate-50 px-4 py-3 text-left sm:px-5">Итого</th>
                   <td className={TD}>{totals ? count(totals.downloads) : "—"}</td>
-                  {showTotal ? <td className={TD}>{totals ? count(totals.total) : "—"}</td> : null}
+                  {showTotal ? (
+                    <td className={TD}>
+                      {totals ? count(totals.total) : "—"}
+                      {totalPartial ? <span aria-label="неполный период">*</span> : null}
+                    </td>
+                  ) : null}
                   <td className={TD}>{totals ? count(totals.deletions) : "—"}</td>
                 </tr>
               </tfoot>
@@ -291,7 +317,14 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
             <div className="mt-2 space-y-1.5 text-xs leading-relaxed text-slate-500">
               {store !== "google_play" ? (
                 <>
-                  <p>App Store: скачивания — первые скачивания, общие скачивания — первые вместе с повторными (переустановки и восстановления на уже знакомом устройстве); оба числа — из отчёта Apple «Продажи и тренды». Дни считаются по времени Apple (тихоокеанское), поэтому граница суток отличается от алматинской.</p>
+                  <p>
+                    App Store: скачивания — «Первые загрузки», общие скачивания — «Все загрузки» (первые вместе с повторными), как в App Store Connect → Аналитика. Источник — отчёт Apple «Загрузки приложения»; восстановления приложения на новом устройстве и обновления в него не входят. Дни считаются по времени Apple (тихоокеанское), поэтому граница суток отличается от алматинской.
+                  </p>
+                  <p>
+                    {coverage?.app_store.total_from
+                      ? `Этот отчёт есть с ${formatFullDate(coverage.app_store.total_from)}. За более ранние дни скачивания взяты из отчёта «Продажи и тренды» (расхождение с App Store Connect — единицы), а общих скачиваний нет; период, в который попала эта дата, помечен звёздочкой и посчитан не полностью.`
+                      : "Отчёт Apple «Загрузки приложения» ещё не загружен: пока скачивания взяты из отчёта «Продажи и тренды», а общих скачиваний нет."}
+                  </p>
                   <p>
                     App Store: удаления — отчёт Apple «Установки и удаления».
                     {coverage?.app_store.deletions_from ? ` В нём данные есть с ${formatFullDate(coverage.app_store.deletions_from)}; период, в который эта дата попала, помечен звёздочкой и посчитан не полностью.` : ""}

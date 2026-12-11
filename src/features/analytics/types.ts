@@ -198,6 +198,8 @@ export type AppMetricsVisitCohorts = AppMetricsMetadata & {
 export type StoreStatsCell = {
   downloads: number | null;
   redownloads: number | null;
+  /** First-time plus repeat downloads; `null` for App Store days whose repeat downloads Apple has not reported. */
+  total: number | null;
   deletions: number | null;
 };
 
@@ -220,6 +222,8 @@ export type StoreStatsRow = StoreStatsByStore<StoreStatsCell> & {
 export type StoreStatsCoverage = {
   downloads_from: string | null;
   downloads_through: string | null;
+  total_from: string | null;
+  total_through: string | null;
   deletions_from: string | null;
   deletions_through: string | null;
 };
