@@ -25,7 +25,7 @@ import {
   pickCell,
   trimLeadingEmpty,
 } from "../store-stats-data";
-import { AppMetricsGroupBy, AppMetricsQuery, StoreSelection, StoreStatsCell } from "../types";
+import { AnalyticsCountry, AppMetricsGroupBy, AppMetricsQuery, StoreSelection, StoreStatsCell } from "../types";
 import { ErrorBanner } from "./error-banner";
 import { MetricInfoPopover } from "./MetricInfoPopover";
 import { Segmented } from "./Segmented";
@@ -35,7 +35,11 @@ type StoreStatsSectionProps = {
   range: DateRange;
   groupBy: AppMetricsGroupBy;
   onGroupByChange: (groupBy: AppMetricsGroupBy) => void;
+  /** The page's country switch: the country of the store the app was downloaded from; «all» is every country. */
+  country: AnalyticsCountry;
 };
+
+const COUNTRY_TITLES: Record<AnalyticsCountry, string> = { kz: "Казахстан", uz: "Узбекистан", all: "все страны" };
 
 const GROUPS: { value: AppMetricsGroupBy; label: string }[] = [
   { value: "day", label: "Дни" },
@@ -86,9 +90,9 @@ function KpiTile({ label, value, hint, info, loading }: { label: string; value: 
   );
 }
 
-export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStatsSectionProps) {
+export function StoreStatsSection({ range, groupBy, onGroupByChange, country }: StoreStatsSectionProps) {
   const [store, setStore] = useState<StoreSelection>("all");
-  const query: AppMetricsQuery = { groupBy, startDate: range.start, endDate: range.end };
+  const query: AppMetricsQuery = { groupBy, startDate: range.start, endDate: range.end, country };
   const stats = useAppMetricsStoreStats(query);
   const data = stats.data;
 
@@ -106,10 +110,12 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
   const showTotal = store === "app_store";
   const firstLoad = stats.loading && data === null;
   const notSynced = data !== null && data.stores_synced_at === null;
+  // An older backend ignores the country and answers with the totals of all countries, without a `country` field.
+  const countryUnsupported = data !== null && country !== "all" && data.country === undefined;
   // A single store with no saved day at all: it is not connected yet or has not been loaded.
   const storeEmpty = data !== null && store !== "all" && !coverage?.[store]?.downloads_from && !coverage?.[store]?.deletions_from;
   const rangeText = `${formatFullDate(range.start)} – ${formatFullDate(range.end)}`;
-  const summary = `Скачивания и удаления приложения, ${STORE_TITLES[store]}, ${STORE_GROUP_TITLES[groupBy]}, ${rangeText}`;
+  const summary = `Скачивания и удаления приложения, ${STORE_TITLES[store]}, ${COUNTRY_TITLES[country]}, ${STORE_GROUP_TITLES[groupBy]}, ${rangeText}`;
   const split = (pick: (figures: StoreFigures) => number | null): string =>
     appStoreTotals && googleTotals ? `App Store ${count(pick(appStoreTotals))} · Google Play ${count(pick(googleTotals))}` : "";
 
@@ -131,7 +137,7 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
       ];
     };
     const empty: StoreStatsCell = EMPTY_STORE_CELL;
-    downloadCsv(`store-stats-${groupBy}-${range.start}-${range.end}.csv`, [
+    downloadCsv(`store-stats-${country}-${groupBy}-${range.start}-${range.end}.csv`, [
       [
         "Период",
         "Скачивания App Store",
@@ -154,6 +160,7 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
           <div>
             <h3 className="text-base font-semibold text-slate-950">
               {STORE_TITLES[store]} · {STORE_GROUP_TITLES[groupBy]}
+              {country !== "all" && !countryUnsupported ? ` · ${COUNTRY_TITLES[country]}` : ""}
             </h3>
             <p className="mt-0.5 text-sm text-slate-500">
               {rangeText}
@@ -187,6 +194,12 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
         {notSynced ? (
           <p className="border-b border-amber-100 bg-amber-50 px-5 py-3 text-sm font-medium text-amber-900" role="status">
             Данные из магазинов ещё не загружены. Они появятся после первой синхронизации (она запускается автоматически каждые 3 часа).
+          </p>
+        ) : null}
+
+        {countryUnsupported ? (
+          <p className="border-b border-amber-100 bg-amber-50 px-5 py-3 text-sm font-medium text-amber-900" role="status">
+            Сервер ещё не делит скачивания по странам: показаны цифры по всем странам.
           </p>
         ) : null}
 
@@ -340,6 +353,10 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange }: StoreStat
                   «Общие скачивания» здесь не показаны: повторные загрузки есть только у App Store (они видны в режиме App Store), и сумма с установками Google была бы несравнимой.
                 </p>
               ) : null}
+              <p>
+                Страна — это страна магазина, из которого скачали приложение (у Apple — «территория» App Store, у Google — страна Google Play), а не страна гостя.
+                «Обе страны» — все страны подряд, как в консолях магазинов: сюда входят и Россия, США и другие, поэтому Казахстан и Узбекистан вместе дают чуть меньше, чем «Обе страны».
+              </p>
               <p>Последние 1–2 дня магазины присылают с задержкой и потом уточняют, поэтому текущий период всегда неполный.
                 {data.stores_synced_at ? ` Загружено ${formatShortDateTime(data.stores_synced_at)}.` : ""}
               </p>

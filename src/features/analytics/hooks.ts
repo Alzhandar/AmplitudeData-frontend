@@ -71,7 +71,7 @@ type AppMetricsState<T> = {
   error: string | null;
 };
 
-const queryKey = (query: AppMetricsQuery) => `${query.groupBy}|${query.startDate}|${query.endDate}`;
+const queryKey = (query: AppMetricsQuery) => `${query.groupBy}|${query.startDate}|${query.endDate}|${query.country ?? ""}`;
 
 /**
  * Loads one app-metrics resource for a period. While a new period loads, the previous result stays in `data`
@@ -85,7 +85,7 @@ function useAppMetricsResource<T>(
   const [state, setState] = useState<AppMetricsState<T>>({ data: null, loadedKey: null, loading: false, error: null });
   const [reloadKey, setReloadKey] = useState(0);
   const forceRefreshRef = useRef(false);
-  const { groupBy, startDate, endDate } = query;
+  const { groupBy, startDate, endDate, country } = query;
   const key = queryKey(query);
 
   useEffect(() => {
@@ -100,7 +100,7 @@ function useAppMetricsResource<T>(
       forceRefreshRef.current = false;
       setState((previous) => ({ ...previous, loading: true, error: null }));
       try {
-        const data = await fetcher({ groupBy, startDate, endDate }, forceRefresh, controller.signal);
+        const data = await fetcher({ groupBy, startDate, endDate, country }, forceRefresh, controller.signal);
         setState({ data, loadedKey: key, loading: false, error: null });
       } catch (error) {
         if (controller.signal.aborted) {
@@ -116,7 +116,7 @@ function useAppMetricsResource<T>(
     return () => {
       controller.abort();
     };
-  }, [fetcher, groupBy, startDate, endDate, key, enabled, reloadKey]);
+  }, [fetcher, groupBy, startDate, endDate, country, key, enabled, reloadKey]);
 
   return {
     data: state.data,

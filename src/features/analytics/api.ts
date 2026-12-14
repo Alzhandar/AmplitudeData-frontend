@@ -40,7 +40,7 @@ export const analyticsApi = {
   getAppMetricsStoreStats(query: AppMetricsQuery, refresh = false, signal?: AbortSignal): Promise<AppMetricsStoreStats> {
     return apiClient.get<AppMetricsStoreStats>(
       "/amplitude/app-metrics/store-stats/",
-      appMetricsParams(query, refresh),
+      { ...appMetricsParams(query, refresh), country: query.country ?? "all" },
       signal,
     );
   },

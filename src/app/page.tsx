@@ -149,11 +149,11 @@ export default function Home() {
               <SectionHeading
                 id="downloads-analytics-title"
                 title="Скачивания и удаления"
-                description="Сколько раз приложение скачали и удалили по данным магазинов. Фильтр страны здесь не применяется: магазины присылают общие цифры."
+                description="Сколько раз приложение скачали и удалили по данным магазинов. Страна — страна магазина, из которого скачали; «Обе страны» — все страны, как в консолях магазинов."
               />
-              <ScopeBadge allCountries />
+              <ScopeBadge country={country} />
             </div>
-            <StoreStatsSection range={range} groupBy={downloadsGroupBy} onGroupByChange={setDownloadsGroupBy} />
+            <StoreStatsSection range={range} groupBy={downloadsGroupBy} onGroupByChange={setDownloadsGroupBy} country={country} />
           </section>
         ) : null}
 

@@ -250,6 +250,8 @@ export type StoreStatsCoverage = {
 
 export type AppMetricsStoreStats = AppMetricsMetadata & {
   group_by: AppMetricsGroupBy;
+  /** Missing in an answer of a backend that does not split the stores by country: those figures are all countries. */
+  country?: AnalyticsCountry;
   start_date: string;
   end_date: string;
   rows: StoreStatsRow[];
@@ -271,4 +273,6 @@ export type AppMetricsQuery = {
   groupBy: AppMetricsGroupBy;
   startDate: string;
   endDate: string;
+  /** Only the downloads tab uses it: the country of the store the app was downloaded from. */
+  country?: AnalyticsCountry;
 };
