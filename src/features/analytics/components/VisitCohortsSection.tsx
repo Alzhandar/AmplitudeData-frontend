@@ -39,6 +39,19 @@ const SEGMENT_OF: Record<Kind, Record<Audience, VisitCohortSegment>> = {
   app: { new: "app", all: "app_all" },
 };
 
+/** What counts as the return of a guest who was issued a coupon: a day in the park, or the use of a coupon. */
+type CouponReturn = "visit" | "used";
+
+const COUPON_RETURNS: { value: CouponReturn; label: string; title: string }[] = [
+  { value: "visit", label: "Пришли в парк", title: "Гость получил купон и потом пришёл в парк, применил он купон или нет" },
+  { value: "used", label: "Применили купон", title: "Гость получил купон и потом применил купон" },
+];
+
+const COUPON_SEGMENT_OF: Record<CouponReturn, Record<Audience, VisitCohortSegment>> = {
+  visit: { new: "coupon", all: "coupon_all" },
+  used: { new: "coupon_used", all: "coupon_used_all" },
+};
+
 const COUNTRY_TITLES: Record<AnalyticsCountry, string> = { kz: "Казахстан", uz: "Узбекистан", all: "Обе страны" };
 
 /** Wording that differs between the cohorts; the table itself is the same. */
@@ -73,6 +86,14 @@ const COUPON_RULES =
   "Возврат — первый день после выдачи, в который гость был в парке: есть визит по оплаченному заказу или оплаченный заказ этого гостя с кассы парка (розница, ПО парка, касса самообслуживания). " +
   "Применил ли гость купон, значения не имеет. Заказы из приложения, с сайта и из ресторана присутствие в парке не подтверждают. Один день — один приход. " +
   "Страна когорты — по стране купона, как на вкладке «Купоны» (парк Ташкента, где купон применён, а пока он не применён — узбекская акция); прийти гость мог в любой парк.";
+
+const COUPON_USED_RULES =
+  "Считаются купоны тех же акций, что на вкладке «Купоны», а день выдачи — тот же, что в колонке «Выдано»: дата выигрыша приза, а если приза нет, то дата отправки гостю из загрузки или массового присвоения, иначе дата создания купона. " +
+  "Гость — владелец купона, а если владельца нет, то гость приза или заказа, по которому купон применён. Быть в парке в день выдачи не нужно: многие купоны выдаются в приложении. " +
+  "Возврат — первый день, начиная с дня выдачи, в который гость применил купон этих акций, не обязательно тот же, что ему выдали: применение в день выдачи считается, раньше выдачи — нет. " +
+  "Днём применения считается дата применения купона, а если её нет, то дата заказа, по которому он применён; купон без даты и без заказа, как и купон из заказа-возврата, применением не считается. " +
+  "Применил купон тот гость, на которого оформлен заказ, а если заказа нет, то его владелец. Быть в парке в этот день не обязательно: применение купона и есть возврат. Один день — одно применение. " +
+  "Страна когорты — по стране купона, как на вкладке «Купоны» (парк Ташкента, где купон применён, а пока он не применён, акции Узбекистана — Узбекистан, остальное — Казахстан); применить купон гость мог в любом парке.";
 
 const APP_RULES =
   "Приход через приложение проверяется дважды: у гостя стоит отметка о мобильном приложении, и в этот же день ему начислены бонусы (сумма начислений за день больше нуля, возврат покупки её отменяет). " +
@@ -176,6 +197,38 @@ const COPY: Record<VisitCohortSegment, Copy> = {
       "приход попадает в колонку по числу дней между выдачей и приходом, а не по месяцу. " +
       COUPON_RULES,
     fileName: "coupon-cohorts-all",
+  },
+  coupon_used: {
+    heading: "Применение купона гостями, которым его выдали",
+    subtitle: "когорты с января 2026 по месяцу первой выдачи купона",
+    guestsTitle: "Гости, которым впервые выдали купон в этом месяце",
+    empty: "Гостей, которым выдали купон с января 2026, в этой стране нет.",
+    caption: "Применение купона после выдачи по месяцу первой выдачи",
+    withinTitle: (days) => `Применили купон в течение ${days} дней после выдачи`,
+    intervalTitle: (label) => `Применили купон в первый раз через ${label} после выдачи`,
+    notReturnedTitle: "Пока не применили купон",
+    anchor: "выдачи купона",
+    note:
+      "Когорта — гости, которым впервые за всё время выдали купон в этом месяце, как в таблице «Пришли в парк»; гости определяются по номеру телефона. Кому выдавали такие купоны раньше 2026 года, в когорты не входит. " +
+      COUPON_USED_RULES,
+    fileName: "coupon-used-cohorts",
+  },
+  coupon_used_all: {
+    heading: "Применение купона всеми гостями, которым его выдали",
+    subtitle: "когорты с января 2026 по месяцу первой выдачи купона в 2026 году",
+    guestsTitle: "Гости, у которых первая выдача купона в 2026 году пришлась на этот месяц",
+    empty: "Гостей, которым выдали купон с января 2026, в этой стране нет.",
+    caption: "Применение купона всеми гостями после выдачи по месяцу первой выдачи в 2026 году",
+    withinTitle: (days) => `Применили купон в течение ${days} дней после выдачи`,
+    intervalTitle: (label) => `Применили купон в первый раз через ${label} после выдачи`,
+    notReturnedTitle: "Пока не применили купон",
+    anchor: "выдачи купона",
+    note:
+      "Когорта — все гости, которым с 1 января 2026 выдали купон, по месяцу первой выдачи в 2026 году: и те, кому купон выдали впервые, и те, кому выдавали раньше; гости определяются по номеру телефона. " +
+      "Выдачи до 2026 года не считаются: гость попадает в месяц первой выдачи в 2026 году, и применение купона считается начиная с этой выдачи. Гость остаётся в месяце первой выдачи, даже если применил купон через несколько месяцев; " +
+      "применение попадает в колонку по числу дней между выдачей и применением, а не по месяцу. " +
+      COUPON_USED_RULES,
+    fileName: "coupon-used-cohorts-all",
   },
   app: {
     heading: "Возврат гостей, которые приходят через приложение, на повторный приход через приложение",
@@ -343,7 +396,8 @@ function TableSkeleton() {
 export function VisitCohortsSection({ country }: { country: AnalyticsCountry }) {
   const [kind, setKind] = useState<Kind>("visits");
   const [audience, setAudience] = useState<Audience>("new");
-  const segment = SEGMENT_OF[kind][audience];
+  const [couponReturn, setCouponReturn] = useState<CouponReturn>("visit");
+  const segment = kind === "coupon" ? COUPON_SEGMENT_OF[couponReturn][audience] : SEGMENT_OF[kind][audience];
   const cohorts = useVisitCohorts(segment);
   const data = cohorts.data;
   const [mode, setMode] = useState<Mode>("cumulative");
@@ -412,6 +466,7 @@ export function VisitCohortsSection({ country }: { country: AnalyticsCountry }) 
 
       <div className="flex min-w-0 flex-wrap items-end gap-x-4 gap-y-3 border-t border-slate-100 px-4 py-3 sm:px-6">
         <Segmented options={KINDS} value={kind} onChange={setKind} label="Что считаем" scrollable />
+        {kind === "coupon" ? <Segmented options={COUPON_RETURNS} value={couponReturn} onChange={setCouponReturn} label="Считать возвратом" /> : null}
         <Segmented options={AUDIENCES} value={audience} onChange={setAudience} label="Кто в когорте" />
       </div>
 

@@ -160,12 +160,23 @@ export type AppEvents = {
 
 /**
  * `new` - new guests and their second visit; `bonus` - guests who spend bonuses and their next spending visit;
- * `coupon` - guests who were issued a coupon and their next day in the park; `app` - guests who come through the app.
+ * `coupon` - guests who were issued a coupon and their next day in the park; `coupon_used` - the same guests and
+ * their first use of a coupon; `app` - guests who come through the app.
  * Each of them holds only guests for whom it happened for the first time ever in the period; the `all` kind of it
- * (`all_guests` for the visits, `bonus_all`, `coupon_all`, `app_all`) holds every guest, new or not, by the first
- * time of the period.
+ * (`all_guests` for the visits, `bonus_all`, `coupon_all`, `coupon_used_all`, `app_all`) holds every guest, new or not,
+ * by the first time of the period.
  */
-export type VisitCohortSegment = "new" | "bonus" | "coupon" | "app" | "all_guests" | "bonus_all" | "coupon_all" | "app_all";
+export type VisitCohortSegment =
+  | "new"
+  | "bonus"
+  | "coupon"
+  | "app"
+  | "all_guests"
+  | "bonus_all"
+  | "coupon_all"
+  | "app_all"
+  | "coupon_used"
+  | "coupon_used_all";
 
 /** What the guests of one table cell spent after their first day: money (sold orders minus refunds, without bonuses) and bonuses. */
 export type VisitCohortSpend = {
