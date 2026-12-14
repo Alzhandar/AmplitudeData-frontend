@@ -21,7 +21,7 @@ function StatsCells({ stats, strong = false }: { stats: CouponSaleStats; strong?
   return (
     <>
       <td className={`${TD} ${tone}`}>{formatNumber(stats.issued)}</td>
-      <td className={`${TD} ${tone}`}>{formatNumber(stats.used)}</td>
+      <td className={`${TD} ${tone}`}>{formatNumber(stats.used_from_issued)}</td>
       <td className={`${TD} ${tone}`} title="Сколько из выданных за период купонов уже применено">
         {formatPercent(stats.used_from_issued, stats.issued)}
       </td>
@@ -64,7 +64,7 @@ export function CouponsTable({ groups, sales, stats, stale }: CouponsTableProps)
             <tr className="border-b border-slate-100">
               <th scope="col" className={`${TH} left-0 z-20 min-w-[15rem] !text-left`}>Акция</th>
               <th scope="col" className={TH} title="Купоны, выданные гостям в выбранный период">Выдано</th>
-              <th scope="col" className={TH} title="Купоны, применённые в выбранный период, в том числе выданные раньше">Применено</th>
+              <th scope="col" className={TH} title="Сколько из выданных за период купонов уже применено, когда бы гость их ни применил">Применено из выданных</th>
               <th scope="col" className={TH} title="Сколько из выданных за период купонов уже применено">% применено</th>
               <th scope="col" className={TH} title="Выданные за период, ещё не применены, срок действия не вышел">Активно</th>
             </tr>
@@ -96,7 +96,7 @@ export function CouponsTable({ groups, sales, stats, stale }: CouponsTableProps)
                   {expanded
                     ? groupSales.map((sale) => {
                         const own = stats[String(sale.id)] ?? EMPTY_STATS;
-                        const empty = own.issued === 0 && own.used === 0;
+                        const empty = own.issued === 0;
                         return (
                           <tr key={sale.id} className="group border-b border-slate-100 hover:bg-slate-50">
                             <th
