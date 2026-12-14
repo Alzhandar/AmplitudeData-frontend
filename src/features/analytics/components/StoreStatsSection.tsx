@@ -140,10 +140,10 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange, country }: 
     downloadCsv(`store-stats-${country}-${groupBy}-${range.start}-${range.end}.csv`, [
       [
         "Период",
-        "Скачивания App Store",
+        "Новые скачивания App Store",
         "Общие скачивания App Store",
-        "Скачивания Google Play",
-        "Скачивания обоих магазинов",
+        "Новые скачивания Google Play",
+        "Новые скачивания обоих магазинов",
         "Удаления App Store",
         "Удаления Google Play",
         "Удаления всего",
@@ -212,7 +212,7 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange, country }: 
         <div className={`grid grid-cols-1 gap-px border-b border-slate-100 bg-slate-100 ${showTotal ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
           <KpiTile
             loading={firstLoad}
-            label="Скачивания"
+            label="Новые скачивания"
             value={totals ? count(totals.downloads) : "—"}
             hint={store === "all" ? split((cell) => cell.downloads) : store === "app_store" ? "первые установки из App Store" : "установки на устройства"}
             info={DOWNLOADS_INFO[store]}
@@ -269,7 +269,7 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange, country }: 
               <thead>
                 <tr className="border-b border-slate-100">
                   <th scope="col" className="sticky left-0 top-0 z-20 bg-white px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 sm:px-5">Период</th>
-                  <th scope="col" className={TH}>Скачивания</th>
+                  <th scope="col" className={TH}>Новые скачивания</th>
                   {showTotal ? <th scope="col" className={TH}>Общие скачивания</th> : null}
                   <th scope="col" className={TH}>Удаления</th>
                 </tr>

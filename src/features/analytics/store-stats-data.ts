@@ -24,9 +24,9 @@ export type StoreMetricMeta = {
 export const STORE_METRICS: StoreMetricMeta[] = [
   {
     key: "downloads",
-    label: "Скачивания",
+    label: "Новые скачивания",
     color: "#257de0",
-    hint: "Скачивания приложения: App Store — первые скачивания, Google Play — установки на устройства за день",
+    hint: "Новые скачивания приложения: App Store — первые скачивания, Google Play — установки на устройства за день",
   },
   {
     key: "total",
