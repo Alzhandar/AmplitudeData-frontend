@@ -163,7 +163,7 @@ export function CouponsSection({ country, range, groupBy, onGroupByChange }: Cou
         </details>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-px border-b border-slate-100 bg-slate-100 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-px border-b border-slate-100 bg-slate-100">
         <KpiTile
           loading={firstLoad}
           label="Выдано"
@@ -173,24 +173,10 @@ export function CouponsSection({ country, range, groupBy, onGroupByChange }: Cou
         />
         <KpiTile
           loading={firstLoad}
-          label="Применено"
-          value={data ? formatNumber(total.used) : "—"}
-          hint="по дате применения"
-          title="Применённые за период купоны, в том числе выданные раньше"
-        />
-        <KpiTile
-          loading={firstLoad}
           label="Применено из выданных"
           value={data ? formatPercent(total.used_from_issued, total.issued) : "—"}
           hint={data && total.issued > 0 ? `${formatNumber(total.used_from_issued)} из ${formatNumber(total.issued)}` : undefined}
           title="Какая часть выданных за период купонов уже применена"
-        />
-        <KpiTile
-          loading={firstLoad}
-          label="Активно"
-          value={data ? formatNumber(total.active) : "—"}
-          hint="ещё не применены"
-          title="Выданные за период купоны, которые ещё не применены и срок которых не вышел"
         />
       </div>
 
