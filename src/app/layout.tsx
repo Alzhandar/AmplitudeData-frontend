@@ -6,6 +6,8 @@ import { ErrorBoundary } from "@/features/common/components/ErrorBoundary";
 export const metadata: Metadata = {
   title: "Avametric",
   description: "Analytics dashboard for Avametric",
+  // An internal tool behind a login: search engines must not list it or quote its pages.
+  robots: { index: false, follow: false, nocache: true },
   icons: {
     icon: "/logo-new.svg",
     shortcut: "/logo-new.svg",
