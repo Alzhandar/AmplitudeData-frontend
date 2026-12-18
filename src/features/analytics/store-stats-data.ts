@@ -1,8 +1,9 @@
 import { AppMetricsGroupBy, StoreKey, StoreSelection, StoreStatsByStore, StoreStatsCell, StoreStatsCoverage, StoreStatsRow } from "./types";
 
 /**
- * What the page shows. `total` is the downloads plus the repeat downloads Apple reports on top of them (the
- * «Все загрузки» of App Store Connect); Google Play sends one figure only, so there its total equals the downloads.
+ * What the page shows. `total` is the downloads plus the repeat downloads on top of them: for App Store the
+ * «Все загрузки» of App Store Connect, for Google Play all install events of the day (the new devices plus the
+ * reinstalls).
  */
 export type StoreMetricKey = "downloads" | "total" | "deletions";
 
@@ -32,7 +33,7 @@ export const STORE_METRICS: StoreMetricMeta[] = [
     key: "total",
     label: "Общие скачивания",
     color: "#008a17",
-    hint: "Первые и повторные загрузки App Store вместе («Все загрузки» в App Store Connect)",
+    hint: "Первые и повторные загрузки вместе: App Store — «Все загрузки» в App Store Connect, Google Play — все события установки («Install events»)",
   },
   {
     key: "deletions",
@@ -55,12 +56,12 @@ export const STORE_TITLES: Record<StoreSelection, string> = { all: "Все ма�
 const STORE_KEYS: StoreKey[] = ["app_store", "google_play"];
 
 /**
- * The total (first-time plus repeat downloads) is shown for App Store only. Google's reports for export have no repeat
- * downloads, and adding Apple's total to Google's first-time installs would not be comparable, so both-stores and
- * Google Play show downloads and deletions.
+ * The total (first-time plus repeat downloads) is shown for each store on its own. Apple counts repeat downloads by
+ * Apple ID and Google by device, so the two totals are alike but not identical and both-stores shows downloads and
+ * deletions only.
  */
 export function metricsFor(store: StoreSelection): StoreMetricMeta[] {
-  return store === "app_store" ? STORE_METRICS : STORE_METRICS.filter((metric) => metric.key !== "total");
+  return store === "all" ? STORE_METRICS.filter((metric) => metric.key !== "total") : STORE_METRICS;
 }
 
 export const EMPTY_STORE_CELL: StoreStatsCell = { downloads: null, redownloads: null, total: null, deletions: null };
@@ -72,7 +73,7 @@ function sumKnown(values: (number | null | undefined)[]): number | null {
 
 /**
  * The figures of the chosen store, or of both stores added together; a figure stays null while no store has it.
- * Both stores together have no total: only App Store reports repeat downloads (see metricsFor).
+ * Both stores together have no total: the stores count repeat downloads differently (see metricsFor).
  */
 export function pickCell(source: StoreStatsByStore<StoreStatsCell>, store: StoreSelection): StoreFigures {
   if (store !== "all") {

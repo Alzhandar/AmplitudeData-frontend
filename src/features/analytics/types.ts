@@ -229,7 +229,7 @@ export type AppMetricsVisitCohorts = AppMetricsMetadata & {
 export type StoreStatsCell = {
   downloads: number | null;
   redownloads: number | null;
-  /** First-time plus repeat downloads; `null` for App Store days whose repeat downloads Apple has not reported. */
+  /** First-time plus repeat downloads; `null` for days whose repeat downloads the store has not reported (Google: install events). */
   total: number | null;
   deletions: number | null;
 };

@@ -58,9 +58,13 @@ const DOWNLOADS_INFO: Record<StoreSelection, string> = {
   google_play: "На сколько устройств за день установили приложение из Google Play (отчёт Google «Установки», колонка «Daily Device Installs»).",
 };
 
-/** Shown for App Store only: Google's reports for export have no repeat downloads. */
-const TOTAL_INFO =
-  "Первые и повторные загрузки вместе — «Все загрузки» в App Store Connect (отчёт Apple «Загрузки приложения»). Восстановления приложения на новом устройстве и обновления Apple сюда не включает. Отчёт есть не с начала времён: см. сноску под таблицей.";
+/** Shown for one store at a time: Apple and Google count repeat downloads by different rules. */
+const TOTAL_INFO: Record<Exclude<StoreSelection, "all">, string> = {
+  app_store:
+    "Первые и повторные загрузки вместе — «Все загрузки» в App Store Connect (отчёт Apple «Загрузки приложения»). Восстановления приложения на новом устройстве и обновления Apple сюда не включает. Отчёт есть не с начала времён: см. сноску под таблицей.",
+  google_play:
+    "Все установки из Google Play за день: новые устройства плюс повторные установки, например после удаления приложения (отчёт Google «Установки», колонка «Install events»). Google считает по устройствам, Apple — по Apple ID, поэтому у двух магазинов цифры близки по смыслу, но не по правилам. Повторные установки есть не за все дни: см. сноску под таблицей.",
+};
 
 const DELETIONS_INFO: Record<StoreSelection, string> = {
   all: "Сумма двух магазинов. У App Store это только пользователи, которые разрешили делиться данными об использовании, у Google Play — пользователи, удалившие приложение за день. Сумма — ориентир, точнее смотреть по каждому магазину.",
@@ -105,9 +109,13 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange, country }: 
   const totalFrom = figureFrom("total", coverage, store);
   const totalsSpan = data ? { ...data.totals, period_start: range.start, period_end: range.end } : null;
   const totalPartial = totalsSpan ? figurePartial("total", totalsSpan, coverage, store) : false;
-  // Downloads are known but Apple's repeat downloads are not: the total cannot be told, it is not a zero.
+  // Downloads are known but the store's repeat downloads are not: the total cannot be told, it is not a zero.
   const totalUnknown = totals !== null && totals.downloads !== null && totals.total === null;
-  const showTotal = store === "app_store";
+  const showTotal = store !== "all";
+  const repeatName = store === "google_play" ? "повторные установки Google" : "повторные скачивания Apple";
+  const googleCoverage = coverage?.google_play;
+  // Google's repeat installs are saved from the day the install events were first read; before that there is no total.
+  const googleTotalLate = store === "google_play" && !!googleCoverage && (!googleCoverage.total_from || googleCoverage.total_from > (googleCoverage.downloads_from ?? ""));
   const firstLoad = stats.loading && data === null;
   const notSynced = data !== null && data.stores_synced_at === null;
   // An older backend ignores the country and answers with the totals of all countries, without a `country` field.
@@ -130,6 +138,7 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange, country }: 
         apple.downloads ?? "",
         pickCell(source, "app_store").total ?? "",
         google.downloads ?? "",
+        pickCell(source, "google_play").total ?? "",
         both.downloads ?? "",
         apple.deletions ?? "",
         google.deletions ?? "",
@@ -143,6 +152,7 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange, country }: 
         "Новые скачивания App Store",
         "Общие скачивания App Store",
         "Новые скачивания Google Play",
+        "Общие скачивания Google Play",
         "Новые скачивания обоих магазинов",
         "Удаления App Store",
         "Удаления Google Play",
@@ -225,11 +235,13 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange, country }: 
               hint={
                 totalUnknown || totalPartial
                   ? totalFrom
-                    ? `повторные скачивания Apple есть с ${formatFullDate(totalFrom)}`
-                    : "повторные скачивания Apple ещё не загружены"
-                  : "первые и повторные скачивания"
+                    ? `${repeatName} есть с ${formatFullDate(totalFrom)}`
+                    : `${repeatName} ещё не загружены`
+                  : store === "google_play"
+                    ? "новые устройства и повторные установки"
+                    : "первые и повторные скачивания"
               }
-              info={TOTAL_INFO}
+              info={TOTAL_INFO[store]}
             />
           ) : null}
           <KpiTile
@@ -343,14 +355,21 @@ export function StoreStatsSection({ range, groupBy, onGroupByChange, country }: 
               ) : null}
               {store !== "app_store" ? (
                 <p>
-                  Google Play: скачивания — число устройств, на которые приложение установили за день, удаления — число пользователей, удаливших его за день (помесячные отчёты Google «Установки»).
+                  Google Play: скачивания — число устройств, на которые приложение установили за день{store === "google_play" ? ", общие скачивания — все установки за день, новые и повторные (колонка «Install events»: переустановки, например после удаления приложения, считаются отдельно от новых устройств)" : ""}, удаления — число пользователей, удаливших его за день (помесячные отчёты Google «Установки»).
                   Дни считаются по датам отчёта Google, а не по алматинским суткам.
+                </p>
+              ) : null}
+              {googleTotalLate ? (
+                <p>
+                  {googleCoverage?.total_from
+                    ? `Повторные установки Google загружены с ${formatFullDate(googleCoverage.total_from)}; за более ранние дни общих скачиваний нет, а период, в который попала эта дата, помечен звёздочкой и посчитан не полностью.`
+                    : "Повторные установки Google ещё не загружены: пока есть только новые устройства, а общих скачиваний нет."}
                 </p>
               ) : null}
               {store === "all" ? (
                 <p>
                   «Все магазины» — сумма двух магазинов. Они считают по-разному (см. выше), поэтому сумму стоит читать как ориентир, а точные цифры смотреть по каждому магазину отдельно.
-                  «Общие скачивания» здесь не показаны: повторные загрузки есть только у App Store (они видны в режиме App Store), и сумма с установками Google была бы несравнимой.
+                  «Общие скачивания» здесь не показаны: Apple считает повторные загрузки по Apple ID, а Google — по устройствам, поэтому сумма была бы несравнимой. Они видны в режимах App Store и Google Play.
                 </p>
               ) : null}
               <p>
