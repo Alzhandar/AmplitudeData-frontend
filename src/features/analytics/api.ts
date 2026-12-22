@@ -7,8 +7,12 @@ import {
   VisitCohortSegment,
   AppMetricsQuery,
   AppMetricsRegistrations,
+  AppMetricsStorePage,
+  AppMetricsStoreQuality,
+  AppMetricsStoreReviews,
   AppMetricsStoreStats,
   AppMetricsTickets,
+  StoreReviewsQuery,
   PresenceStats,
 } from "./types";
 
@@ -41,6 +45,36 @@ export const analyticsApi = {
     return apiClient.get<AppMetricsStoreStats>(
       "/amplitude/app-metrics/store-stats/",
       { ...appMetricsParams(query, refresh), country: query.country ?? "all" },
+      signal,
+    );
+  },
+
+  getAppMetricsStorePage(query: AppMetricsQuery, refresh = false, signal?: AbortSignal): Promise<AppMetricsStorePage> {
+    return apiClient.get<AppMetricsStorePage>(
+      "/amplitude/app-metrics/store-page/",
+      { ...appMetricsParams(query, refresh), country: query.country ?? "all" },
+      signal,
+    );
+  },
+
+  getAppMetricsStoreQuality(query: AppMetricsQuery, refresh = false, signal?: AbortSignal): Promise<AppMetricsStoreQuality> {
+    return apiClient.get<AppMetricsStoreQuality>(
+      "/amplitude/app-metrics/store-quality/",
+      { ...appMetricsParams(query, refresh), country: query.country ?? "all" },
+      signal,
+    );
+  },
+
+  getAppMetricsStoreReviews(query: StoreReviewsQuery, signal?: AbortSignal): Promise<AppMetricsStoreReviews> {
+    return apiClient.get<AppMetricsStoreReviews>(
+      "/amplitude/app-metrics/store-reviews/",
+      {
+        start_date: query.startDate,
+        end_date: query.endDate,
+        store: query.store,
+        limit: query.limit,
+        ...(query.rating !== null ? { rating: query.rating } : {}),
+      },
       signal,
     );
   },

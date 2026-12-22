@@ -12,6 +12,9 @@ import { GlobalFilters } from "@/features/analytics/components/GlobalFilters";
 import { MetricsSection } from "@/features/analytics/components/MetricsSection";
 import { ScopeBadge } from "@/features/analytics/components/ScopeBadge";
 import { StatsCards } from "@/features/analytics/components/stats-cards";
+import { StorePageSection } from "@/features/analytics/components/StorePageSection";
+import { StoreQualitySection } from "@/features/analytics/components/StoreQualitySection";
+import { StoreReviewsSection } from "@/features/analytics/components/StoreReviewsSection";
 import { StoreStatsSection } from "@/features/analytics/components/StoreStatsSection";
 import { VisitCohortsSection } from "@/features/analytics/components/VisitCohortsSection";
 import { useAuthGuard } from "@/features/auth/use-auth-guard";
@@ -148,12 +151,15 @@ export default function Home() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <SectionHeading
                 id="downloads-analytics-title"
-                title="Скачивания и удаления"
-                description="Сколько раз приложение скачали и удалили по данным магазинов. Страна — страна магазина, из которого скачали; «Обе страны» — все страны, как в консолях магазинов."
+                title="Магазины приложений"
+                description="App Store и Google Play: скачивания и удаления, страница приложения (показы, просмотры, установки, конверсия), оценки, сбои и отзывы. Если магазин какой-то цифры не отдаёт, написано «нет». Страна — страна магазина, из которого скачали; «Обе страны» — все страны, как в консолях магазинов."
               />
               <ScopeBadge country={country} />
             </div>
             <StoreStatsSection range={range} groupBy={downloadsGroupBy} onGroupByChange={setDownloadsGroupBy} country={country} />
+            <StorePageSection range={range} groupBy={downloadsGroupBy} onGroupByChange={setDownloadsGroupBy} country={country} />
+            <StoreQualitySection range={range} country={country} />
+            <StoreReviewsSection range={range} />
           </section>
         ) : null}
 

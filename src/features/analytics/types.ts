@@ -271,6 +271,102 @@ export type AppMetricsStoreStats = AppMetricsMetadata & {
   stores_synced_at: string | null;
 };
 
+/** How people use the app's store page. `null` — the store gave no figure for the period (see store-page-data.ts for the figures a store never gives). */
+export type StorePageFigures = {
+  impressions: number | null;
+  views: number | null;
+  installs: number | null;
+  conversion: number | null;
+};
+
+export type StorePageRow = Record<StoreKey, StorePageFigures> & {
+  period_start: string;
+  period_end: string;
+  in_progress: boolean;
+  partial: boolean;
+};
+
+export type StorePageCoverage = {
+  impressions_from: string | null;
+  impressions_through: string | null;
+  views_from: string | null;
+  views_through: string | null;
+};
+
+export type AppMetricsStorePage = AppMetricsMetadata & {
+  group_by: AppMetricsGroupBy;
+  country: AnalyticsCountry;
+  start_date: string;
+  end_date: string;
+  rows: StorePageRow[];
+  totals: Record<StoreKey, StorePageFigures>;
+  coverage: Record<StoreKey, StorePageCoverage>;
+  stores_synced_at: string | null;
+};
+
+export type StoreRating = {
+  average: number;
+  as_of: string;
+  before_period: number | null;
+  change: number | null;
+};
+
+export type StoreCrashVersion = {
+  version: string;
+  crashes: number;
+  /** Google only: the app stopped responding. Apple does not report it. */
+  anrs: number | null;
+  first_date: string;
+  last_date: string;
+};
+
+export type AppMetricsStoreQuality = AppMetricsMetadata & {
+  country: AnalyticsCountry;
+  start_date: string;
+  end_date: string;
+  ratings: Record<StoreKey, StoreRating | null>;
+  crashes: Record<StoreKey, StoreCrashVersion[]>;
+  crashes_through: Record<StoreKey, string | null>;
+  stores_synced_at: string | null;
+};
+
+export type StoreReview = {
+  store: StoreKey;
+  rating: number;
+  title: string;
+  body: string;
+  /** Apple: three-letter country code of the store («KAZ»); Google does not tell the country. */
+  territory: string;
+  app_version: string;
+  created_at: string;
+  reply_body: string;
+  replied_at: string | null;
+};
+
+export type StoreReviewsQuery = {
+  startDate: string;
+  endDate: string;
+  store: StoreSelection;
+  /** 1–5, or null for any. */
+  rating: number | null;
+  limit: number;
+};
+
+export type AppMetricsStoreReviews = {
+  start_date: string;
+  end_date: string;
+  store: StoreSelection;
+  rating: number | null;
+  /** All reviews of the period in the chosen store(s), whatever the rating filter. */
+  total: number;
+  average: number | null;
+  by_rating: Record<"1" | "2" | "3" | "4" | "5", number>;
+  /** How many reviews match the rating filter; `reviews` holds the newest `limit` of them. */
+  matching: number;
+  reviews: StoreReview[];
+  synced_at: string | null;
+};
+
 export type AnalyticsView = "overview" | "commerce" | "downloads" | "coupons" | "cohorts" | "behavior";
 
 export type AppEventsQuery = {

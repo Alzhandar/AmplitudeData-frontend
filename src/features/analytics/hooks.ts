@@ -8,8 +8,12 @@ import {
   AppMetricsQuery,
   AppMetricsRegistrations,
   AppMetricsVisitCohorts,
+  AppMetricsStorePage,
+  AppMetricsStoreQuality,
+  AppMetricsStoreReviews,
   AppMetricsStoreStats,
   AppMetricsTickets,
+  StoreReviewsQuery,
   PresenceStats,
   VisitCohortSegment,
 } from "./types";
@@ -152,6 +156,65 @@ export function useAppMetricsTickets(query: AppMetricsQuery, enabled: boolean = 
 
 export function useAppMetricsStoreStats(query: AppMetricsQuery, enabled: boolean = true) {
   return useAppMetricsResource(fetchStoreStats, query, enabled);
+}
+
+const fetchStorePage = (query: AppMetricsQuery, refresh: boolean, signal: AbortSignal): Promise<AppMetricsStorePage> =>
+  analyticsApi.getAppMetricsStorePage(query, refresh, signal);
+
+const fetchStoreQuality = (query: AppMetricsQuery, refresh: boolean, signal: AbortSignal): Promise<AppMetricsStoreQuality> =>
+  analyticsApi.getAppMetricsStoreQuality(query, refresh, signal);
+
+export function useAppMetricsStorePage(query: AppMetricsQuery, enabled: boolean = true) {
+  return useAppMetricsResource(fetchStorePage, query, enabled);
+}
+
+export function useAppMetricsStoreQuality(query: AppMetricsQuery, enabled: boolean = true) {
+  return useAppMetricsResource(fetchStoreQuality, query, enabled);
+}
+
+/** The store reviews of a period; the previous list stays on screen (`stale`) while a changed filter loads. */
+export function useAppMetricsStoreReviews(query: StoreReviewsQuery, enabled: boolean = true) {
+  const [state, setState] = useState<{ data: AppMetricsStoreReviews | null; loadedKey: string | null; loading: boolean; error: string | null }>({
+    data: null,
+    loadedKey: null,
+    loading: false,
+    error: null,
+  });
+  const [reloadKey, setReloadKey] = useState(0);
+  const { startDate, endDate, store, rating, limit } = query;
+  const key = `${startDate}|${endDate}|${store}|${rating ?? ""}|${limit}`;
+
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    const controller = new AbortController();
+    const load = async () => {
+      setState((previous) => ({ ...previous, loading: true, error: null }));
+      try {
+        const data = await analyticsApi.getAppMetricsStoreReviews({ startDate, endDate, store, rating, limit }, controller.signal);
+        setState({ data, loadedKey: key, loading: false, error: null });
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return;
+        }
+        const message = error instanceof Error ? error.message : "Не удалось загрузить данные";
+        setState({ data: null, loadedKey: null, loading: false, error: message });
+      }
+    };
+    void load();
+    return () => {
+      controller.abort();
+    };
+  }, [startDate, endDate, store, rating, limit, key, enabled, reloadKey]);
+
+  return {
+    data: state.data,
+    error: state.error,
+    loading: enabled && (state.loading || (state.data === null && state.error === null)),
+    stale: state.data !== null && state.loadedKey !== key,
+    reload: () => setReloadKey((value) => value + 1),
+  };
 }
 
 export function useAppMetricsCoupons(query: AppMetricsQuery, enabled: boolean = true) {
